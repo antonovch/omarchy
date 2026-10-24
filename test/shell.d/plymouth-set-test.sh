@@ -302,6 +302,13 @@ cat >"$fake_bin/omarchy-cmd-present" <<'SH'
 exit 1
 SH
 
+# The real helper edits /etc/plymouth/plymouthd.conf through sudo. Record the
+# call in the sudo log instead, so its order against the rebuild is checkable.
+cat >"$fake_bin/omarchy-plymouth-set-device-scale" <<'SH'
+#!/bin/bash
+printf 'device-scale %s\n' "$*" >>"$TEST_SUDO_LOG"
+SH
+
 chmod +x "$fake_bin"/* "$root_tools"/*
 
 printf 'caller-selected logo\n' >"$test_tmp/logo.png"
@@ -860,6 +867,13 @@ assert_packaged_assets "Plymouth refresh" "$ROOT/default/plymouth" "$theme" "${p
 [[ ! -s $leak_log ]] || fail "refresh never gives root a user-writable source pathname" "$(cat "$leak_log")"
 grep -Fq 'command plymouth-set-default-theme omarchy' "$sudo_log" || fail "Plymouth refresh activates the restored theme"
 grep -Fq 'command mkinitcpio -P' "$sudo_log" || fail "Plymouth refresh rebuilds the initramfs"
+
+# plymouthd.conf is baked into the initramfs, so the scale must be pinned before
+# the rebuild or the boot image keeps the unscaled conf an upgrade left behind.
+grep -Fxq 'device-scale --no-rebuild 1' "$sudo_log" || fail "Plymouth refresh pins the device scale to 1"
+scale_line=$(grep -nFx 'device-scale --no-rebuild 1' "$sudo_log" | head -n 1 | cut -d: -f1)
+rebuild_line=$(grep -nF 'command mkinitcpio -P' "$sudo_log" | head -n 1 | cut -d: -f1)
+(( scale_line < rebuild_line )) || fail "Plymouth refresh pins the device scale before rebuilding the initramfs" "$(cat "$sudo_log")"
 
 pass "refresh safely publishes its complete fixed asset set, including logos/oma.png"
 
