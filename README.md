@@ -86,9 +86,10 @@ That is the opposite of the pre-4.0 arrangement, where the checkout at
 ### Fresh install
 
 1. **Install stock Omarchy from the ISO.** Reboot. Don't customize anything yet.
-2. **Clone this fork** on the branch for the current release, `quattro-v4.5.0`.
-   Name it: the remote's default branch is `master`, and `quattro` is the old
-   4.0.6 line, so a plain clone gets neither:
+2. **Clone this fork** on its one long-lived branch, `quattro-v4.5.0`. The name is
+   where the branch started: every later release is merged into it. Name it: the
+   remote's default branch is `master`, and `quattro` is the old 4.0.6 line, so a
+   plain clone gets neither:
 
    ```bash
    git clone -b quattro-v4.5.0 git@github.com:antonovch/omarchy ~/Projects/omarchy
@@ -135,7 +136,8 @@ That is the opposite of the pre-4.0 arrangement, where the checkout at
    (`looknfeel.lua`, autostart, the toggles) silently never applies, with
    nothing in `hyprctl configerrors`.
 
-   Check what still differs at any time with:
+   Check what still differs at any time with (use the release tag last merged
+   into the branch, `v4.5.0` until a later one is):
 
    ```bash
    for f in $(git diff v4.5.0 --name-only -- config/ | sed 's|^config/||'); do
@@ -209,74 +211,42 @@ Separate and occasional. Do it on one machine, push, and let the other machine
 take it through its next `omarchy update`.
 
 The fork sits on upstream's **release** line (the `vX.Y.Z` tags), *not* on
-`upstream/quattro`, which is upstream's development branch. The branch is named for
-the release it carries (`quattro-v4.5.0`).
+`upstream/quattro`, which is upstream's development branch. There is one
+long-lived branch, `quattro-v4.5.0`, and a new release is **merged into it**: no
+new branch per release. The name is where the branch started, so read it as
+"4.5.0 and whatever final release has been merged since". The old `quattro`
+branch (the 4.0.x line) stays as a way back.
 
-**A patch release in the same line (4.5.0 to 4.5.1)**: merge the tag. It descends
-from the one already merged, so the merge is small, and nothing is rewritten:
-
-```bash
-git fetch upstream --tags
-git merge v4.5.1 --no-edit
-./test/cli
-git push
-```
-
-**A jump across lines (4.0 to 4.5)**: a merge conflicts across hundreds of files.
-Replay the fork's own commits onto the new tag instead, in a separate worktree so
-the checkout `$OMARCHY_PATH` points at stays usable:
+Merge **final** release tags only, never `-rcN` ones. A tag descends from the one
+already merged, so the merge stays small and nothing is rewritten:
 
 ```bash
 git fetch upstream --tags
-git worktree add ../omarchy-next -b quattro-vX.Y.Z
-cd ../omarchy-next
-git rev-list --no-merges --topo-order --reverse quattro-v4.5.0 \
-  --not --remotes=upstream --tags='v*' > /tmp/own-commits
-git reset --hard vX.Y.Z
-git cherry-pick $(cat /tmp/own-commits)   # resolve each conflict, then --continue
+git merge vX.Y.Z --no-edit
 ```
 
-The rev-list is the fork's own commits: those reachable from no upstream ref or
-tag. A plain `git rebase` would also carry along the upstream release-branch
-commits that earlier tag merges brought in. When a conflict comes up:
+When a conflict comes up:
 
 - Personal config (`config/hypr/*.lua`): the fork's version wins.
 - Shared code: take upstream's, then re-apply only what the fork adds.
-- A commit that can't be ported cheaply: leave it out and note it.
-- A feature spread over many commits (Firefox): squash it into one commit, so the
-  next sync conflicts once and not once per step.
+- A fork change that no longer applies: drop it, and say why in the merge commit.
 
 Then check, in this order:
 
 ```bash
-git log --oneline vX.Y.Z..HEAD   # must show ONLY local commits
+git log --oneline vX.Y.Z..HEAD   # must show ONLY local commits (and merge commits)
 ./test/cli
 ./test/shell
 ```
 
 Run the failing shell tests once on a pristine `vX.Y.Z` worktree: whatever fails
-there too is the host, not the port.
+there too is the host, not the merge.
 
-Push it as a **new branch**, not over the old one:
-
-```bash
-git push -u origin quattro-vX.Y.Z
-```
-
-On each machine, switch the checkout and update:
-
-```bash
-git -C ~/Projects/omarchy fetch origin
-git -C ~/Projects/omarchy checkout quattro-vX.Y.Z
-omarchy update
-```
-
-A new branch means no force-push, the old branch stays as a way back, and
-`omarchy-update-dev`'s `git pull --ff-only` keeps working, because the new branch
-tracks its own remote. Overwriting a published branch breaks that pull on every
-other machine (`fatal: Not possible to fast-forward`), and since `omarchy update`
-runs under `set -e` it aborts the **whole** update before keyring, packages and
-migrations.
+Push with a plain `git push`. A merge only adds commits, so every other machine's
+`omarchy-update-dev` (`git pull --ff-only`) keeps working. **Never reset, rebase
+or force-push this branch**: that breaks the pull on every other machine
+(`fatal: Not possible to fast-forward`), and since `omarchy update` runs under
+`set -e` it aborts the **whole** update before keyring, packages and migrations.
 
 ### Do not let the fork lag a release
 
@@ -288,6 +258,14 @@ So when 4.5.1 lands, `omarchy update` upgrades the *packages* to 4.5.1 while thi
 checkout keeps serving 4.5.0 code, including 4.5.0's migration set: 4.5.1's new
 migrations never run. Move the fork onto each release promptly rather than
 deferring it.
+
+That is the state today, until the final 4.6.0 tag is merged. The stable package
+repo already ships 4.6.0 (`pacman -Q omarchy`) while the branch is still 4.5.0, so
+4.6.0's new migrations do not run from this checkout. A 4.5.0 migration can also
+wait forever on a 4.6.0 package: `1792504295` did, because 4.6.0's
+`omarchy-settings` declares no mise tools, and it aborted `omarchy update`. The
+branch carries upstream's 4.6.0 copy of that one file for that reason, and the
+merge brings the rest.
 
 ## License
 
