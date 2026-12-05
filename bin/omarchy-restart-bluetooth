@@ -1,7 +1,42 @@
 #!/bin/bash
 
-# omarchy:summary=Unblock and restart the bluetooth service.
+# omarchy:summary=Unblock Bluetooth and, if no controller is found, reload its driver and restart the service.
+# omarchy:requires-sudo=true
 
 echo -e "Unblocking bluetooth...\n"
 rfkill unblock bluetooth
+
+# A controller that failed to initialise (e.g. a Broadcom UART chip timing out
+# on boot) leaves bluetoothd running with no adapter. Reloading the transport
+# driver and restarting the service brings it back without a reboot.
+if [[ -z $(bluetoothctl list 2>/dev/null) ]]; then
+  echo -e "No Bluetooth controller found. Reloading the driver...\n"
+
+  transports=()
+  for module in hci_uart btusb; do
+    [[ -d /sys/module/$module ]] && transports+=("$module")
+  done
+
+  if (( ${#transports[@]} > 0 )); then
+    sudo modprobe -r "${transports[@]}" || echo "Could not unload ${transports[*]}."
+    sleep 1
+    for module in "${transports[@]}"; do
+      sudo modprobe "$module"
+    done
+  fi
+
+  sudo systemctl restart bluetooth.service
+
+  # The controller needs a few seconds to come up and register with bluetoothd.
+  for _ in {1..10}; do
+    [[ -n $(bluetoothctl list 2>/dev/null) ]] && break
+    sleep 1
+  done
+fi
+
 rfkill list bluetooth
+
+if [[ -z $(bluetoothctl list 2>/dev/null) ]]; then
+  echo -e "\nStill no Bluetooth controller. Shut down completely (not a reboot), wait a few seconds, and power on again."
+  exit 1
+fi
