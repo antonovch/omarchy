@@ -38,4 +38,8 @@ firefoxpwa site install "$manifest" \
   --start-url "$url" \
   >/dev/null 2>&1 || exit 1
 
+# The app's profile may not exist until it first launches. Give it Omarchy's
+# preferences now, so that first launch already has them.
+omarchy-webapp-prefs --quiet
+
 echo "Registered web app: $name"

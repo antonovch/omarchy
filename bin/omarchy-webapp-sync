@@ -56,4 +56,8 @@ for desktop in "$OMARCHY_PATH"/applications/*.desktop; do
   fi
 done
 
+# Every profile, not just the ones registered above: apps installed some other
+# way (the browser extension, firefoxpwa itself) are not covered by register.
+omarchy-webapp-prefs --quiet
+
 say "Web apps: $registered newly registered, $present already present, $tabs opening as tabs"
