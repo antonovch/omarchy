@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# omarchy:summary=Apply Omarchy's preferences to every firefoxpwa web app profile
+# omarchy:args=[--quiet]
+# omarchy:examples=omarchy webapp prefs
+
+# A Firefox web app runs in a firefoxpwa profile, private to the app or shared by
+# the apps installed without --profile, so nothing in the browser's own config
+# reaches it. A profile's user.js is read at every start, which makes it the one
+# place to ship a preference for an app that already exists and for one that has
+# never launched. The profile directory only appears at first launch, so it is
+# created here for that launch to find the file.
+#
+# Omarchy's preferences live in a marked block at the top of user.js. Whatever the
+# user adds below the block is read later, so it wins, and is never touched.
+#
+# Idempotent: a profile whose block is already current is not rewritten.
+
+set -uo pipefail
+
+quiet=0
+[[ ${1:-} == "--quiet" ]] && quiet=1
+
+say() { ((quiet)) || echo "$@"; }
+
+omarchy-cmd-missing firefoxpwa && exit 0
+
+template="$OMARCHY_PATH/default/firefox/firefoxpwa-user.js"
+profiles_dir="${XDG_DATA_HOME:-$HOME/.local/share}/firefoxpwa/profiles"
+begin="// >>> Omarchy preferences (managed by omarchy-webapp-prefs; put your own below this block)"
+end="// <<< Omarchy preferences"
+
+block="$begin"$'\n'"$(<"$template")"$'\n'"$end"
+
+updated=0
+current=0
+
+# The ids are matched, not trusted: they become directory names.
+while IFS= read -r id; do
+  user_js="$profiles_dir/$id/user.js"
+  mkdir -p "${user_js%/*}"
+
+  # Drop the block we wrote last time. A block that never closes is the user's
+  # text, not ours, so it is kept rather than swallowing everything after it.
+  rest=""
+  if [[ -f $user_js ]]; then
+    rest=$(awk -v begin="$begin" -v end="$end" '
+      $0 == begin { held = $0; holding = 1; next }
+      holding { held = held ORS $0; if ($0 == end) { holding = 0; held = "" } ; next }
+      { print }
+      END { if (holding) print held }
+    ' "$user_js" | sed '/./,$!d')
+  fi
+
+  desired="$block"
+  [[ -n $rest ]] && desired+=$'\n\n'"$rest"
+
+  if [[ -f $user_js && $(<"$user_js") == "$desired" ]]; then
+    ((current++))
+  else
+    printf '%s\n' "$desired" >"$user_js.tmp" && mv -f "$user_js.tmp" "$user_js" && ((updated++))
+  fi
+done < <(firefoxpwa profile list 2>/dev/null | sed -n 's/^ID: \([0-9A-Z]\{26\}\)$/\1/p')
+
+say "Web app preferences: $updated profiles updated, $current already current"
