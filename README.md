@@ -125,8 +125,7 @@ That is the opposite of the pre-4.0 arrangement, where the checkout at
    for f in hypr/bindings.lua hypr/hyprland.lua hypr/input.lua hypr/looknfeel.lua \
             hypr/workspaces.lua keepmenu/config.ini btop/btop.conf \
             udiskie/config.yml Code/User/keybindings.json \
-            omarchy/extensions/omarchy-menu.jsonc \
-            omarchy/hooks/post-update.d/restore-branding; do
+            omarchy/extensions/omarchy-menu.jsonc; do
      omarchy-refresh-config "$f"
    done
    ```
@@ -137,25 +136,25 @@ That is the opposite of the pre-4.0 arrangement, where the checkout at
    nothing in `hyprctl configerrors`.
 
    Check what still differs at any time with (use the release tag last merged
-   into the branch, `v4.5.0` until a later one is):
+   into the branch, `v4.6.0` until a later one is):
 
    ```bash
-   for f in $(git diff v4.5.0 --name-only -- config/ | sed 's|^config/||'); do
+   for f in $(git diff v4.6.0 --name-only -- config/ | sed 's|^config/||'); do
      diff -q "config/$f" "$HOME/.config/$f" >/dev/null 2>&1 || echo "$f differs"
    done
    ```
 
-6. **Restore the branding** at the package paths `omarchy-dev-link` cannot shadow:
+6. **Apply the Arch branding** to the screensaver and About screen, from this
+   fork's `logo.txt`:
 
    ```bash
-   omarchy-refresh-plymouth       # also sets the device scale; rebuilds the initramfs
-   omarchy-refresh-sddm
    omarchy-branding-screensaver reset
    omarchy-branding-about reset
    ```
 
-   Kept across upgrades by `NoUpgrade` in `default/pacman/pacman-*.conf` (one per channel) plus the
-   `post-update.d/restore-branding` hook installed in step 5.
+   Those two are all Omarchy 4.6 lets you brand. The boot splash and the
+   greetd login screen draw a fixed Omarchy wordmark from the package
+   (`/usr/share/omarchy/default/splash`), so they stay Omarchy-branded.
 
 7. **Machine-specific leftovers**, which nothing in the repo can do for you:
 
@@ -198,7 +197,7 @@ omarchy-update-dev          git pull --ff-only on this checkout
 omarchy-update-keyring
 omarchy-update-system-pkgs  pacman -Syu
 omarchy-migrate             migrations
-omarchy-hook post-update    restore-branding, etc.
+omarchy-hook post-update    ~/.config/omarchy/hooks/post-update.d/*
 omarchy-update-aur-pkgs / -mise / -orphan-pkgs
 ```
 
