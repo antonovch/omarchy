@@ -16,6 +16,14 @@
 # initramfs, which is far too slow to run unconditionally. Not dev-linked means
 # $OMARCHY_PATH is the package tree, both sides match, and this is a no-op.
 
+# Omarchy 4.6 replaced Plymouth with its own boot splash and SDDM with greetd,
+# and dropped both refresh commands with them. Neither logo is drawn any more,
+# so there is nothing left to restore until the branding is redone for the new
+# splash and login screen.
+if omarchy-cmd-missing omarchy-refresh-plymouth omarchy-refresh-sddm; then
+  exit 0
+fi
+
 plymouth_logo="$OMARCHY_PATH/default/plymouth/logo.png"
 sddm_logo="$OMARCHY_PATH/default/sddm/omarchy/logo.png"
 
