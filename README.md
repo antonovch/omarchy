@@ -74,52 +74,28 @@ The manual lives in [`manual/`](manual/), which is its authoritative source.
 
 ## Running this fork
 
-This is a personal fork. It is **not** an installer, and it is not what gets
-installed — Omarchy 4 is package-backed and ISO-only, so the packages always come
-from upstream. The fork is an overlay switched on afterwards with
-`omarchy-dev-link`, which writes `/etc/omarchy.conf` to point `$OMARCHY_PATH` at
-this checkout instead of `/usr/share/omarchy`.
+Personal overlay on stock Omarchy. Packages come from upstream; `omarchy-dev-link` points `$OMARCHY_PATH` at this checkout instead of `/usr/share/omarchy`.
 
-That is the opposite of the pre-4.0 arrangement, where the checkout at
-`~/.local/share/omarchy` *was* the installation.
+Branch: `quattro-v4.5.0` (the only one; upstream releases are merged into it).
 
 ### Fresh install
 
-1. **Install stock Omarchy from the ISO.** Reboot. Don't customize anything yet.
-2. **Clone this fork** on its one long-lived branch, `quattro-v4.5.0`. The name is
-   where the branch started: every later release is merged into it. Name it: the
-   remote's default branch is `master`, and `quattro` is the old 4.0.6 line, so a
-   plain clone gets neither:
+1. Install stock Omarchy from the ISO and reboot.
+2. Clone and link, then reboot:
 
    ```bash
    git clone -b quattro-v4.5.0 git@github.com:antonovch/omarchy ~/Projects/omarchy
-   ```
-
-3. **Point Omarchy at it**, then reboot so the shell, session, systemd and
-   launcher environments all agree:
-
-   ```bash
    omarchy-dev-link ~/Projects/omarchy
    ```
 
-4. **Run the fork's install leaves.** A fresh install already ran
-   `omarchy-apply-hardware` and `omarchy-provision-user` out of the *package*,
-   before this checkout existed, so the MacBook fixes, Firefox setup, keepmenu
-   and zsh never executed. Both are idempotent:
+3. Re-run the install leaves from the checkout (`sudo` drops `OMARCHY_PATH`, so pass it):
 
    ```bash
    sudo OMARCHY_PATH="$HOME/Projects/omarchy" omarchy-apply-hardware --install-user "$USER"
    omarchy-provision-user --force
    ```
 
-   The `OMARCHY_PATH=` prefix is not optional. `sudo` does not preserve it, and
-   `omarchy-apply-hardware` defaults to `/usr/share/omarchy`, so a bare
-   `sudo omarchy-apply-hardware` silently runs the *packaged* leaves and skips
-   every fix — while the sudoers entry `omarchy-dev-link` installs makes it look
-   like the checkout is in charge. `sudo -i omarchy-apply-hardware …` also works.
-
-5. **Copy the customized configs into `$HOME`.** `/etc/skel` only seeds a brand
-   new user, so an existing `~/.config` file is never replaced by an update:
+4. Copy the fork's configs into `~/.config` (`hypr/workspaces.lua` is required by `hypr/hyprland.lua`):
 
    ```bash
    for f in hypr/bindings.lua hypr/hyprland.lua hypr/input.lua hypr/looknfeel.lua \
@@ -130,141 +106,51 @@ That is the opposite of the pre-4.0 arrangement, where the checkout at
    done
    ```
 
-   `hypr/workspaces.lua` is required by `hypr/hyprland.lua`. Without it the
-   Hyprland config stops loading at that line, and everything after it
-   (`looknfeel.lua`, autostart, the toggles) silently never applies, with
-   nothing in `hyprctl configerrors`.
+   List what differs: `git diff --name-only v4.6.0 -- config/` (last merged tag).
 
-   Check what still differs at any time with (use the release tag last merged
-   into the branch, `v4.6.0` until a later one is):
-
-   ```bash
-   for f in $(git diff v4.6.0 --name-only -- config/ | sed 's|^config/||'); do
-     diff -q "config/$f" "$HOME/.config/$f" >/dev/null 2>&1 || echo "$f differs"
-   done
-   ```
-
-6. **Apply the Arch branding** to the screensaver and About screen, from this
-   fork's `logo.txt`:
+5. Branding (screensaver and About only; the boot splash and greetd login screen are not brandable in 4.6):
 
    ```bash
    omarchy-branding-screensaver reset
    omarchy-branding-about reset
    ```
 
-   Those two are all Omarchy 4.6 lets you brand. The boot splash and the
-   greetd login screen draw a fixed Omarchy wordmark from the package
-   (`/usr/share/omarchy/default/splash`), so they stay Omarchy-branded.
+6. Per machine: restore `~/.config/hypr/monitors.lua`; set `database_1` in `~/.config/keepmenu/config.ini`.
 
-7. **Machine-specific leftovers**, which nothing in the repo can do for you:
-
-   - `~/.config/hypr/monitors.lua` — per-machine, deliberately not in the repo.
-     Restore from a backup or re-tune.
-   - `~/.config/keepmenu/config.ini` — set `database_1`; refreshing that file in
-     step 5 clobbers it, since the repo copy has to stay generic.
+Pre-4.0 machine: run upstream's `bin/omarchy-upgrade-to-quattro` instead of step 1 (back up `~/.config/hypr/monitors.lua`; it replaces `hypr/*.lua`), then continue from step 2.
 
 ### Workspaces
 
-Omarchy 4.5 gives every monitor workspaces 1-10 of its own and folds an unplugged
-monitor's workspaces into the laptop's block, which reorders apps when you dock
-and undock. This fork keeps the pre-4.5 global numbering instead:
-`config/hypr/workspaces.lua` stops the per-monitor logic and rebinds the number
-keys, `Super + Tab` and `Super + Shift + Alt + Arrow` to plain workspaces. Set
-`global_workspaces = false` at the top of `~/.config/hypr/workspaces.lua` for the
-4.5 behavior.
-
-### Upgrading an existing pre-4.0 machine
-
-Use the one-shot upgrader instead of steps 1–2. It shipped in 3.8.5, which this
-fork never had, so fetch it from upstream:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/basecamp/omarchy/master/bin/omarchy-upgrade-to-quattro -o /tmp/upg
-less /tmp/upg && bash /tmp/upg
-```
-
-It detects the channel from `/etc/pacman.d/mirrorlist`. Back up
-`~/.config/hypr/monitors.lua` first — the upgrader force-replaces every
-`hypr/*.lua` with the stock default (it does keep a `.bak`). Then continue from
-step 3.
+Global workspace numbering instead of 4.5's per-monitor blocks (`config/hypr/workspaces.lua`). Set `global_workspaces = false` there for upstream behaviour.
 
 ### Updating
 
-`omarchy update` still does everything, exactly as before the 4.0 split:
+`omarchy update` pulls this checkout (`git pull --ff-only`) first, then keyring, packages, migrations, hooks, AUR. Push from one machine; the other picks it up on its next update.
 
-```
-omarchy-update-dev          git pull --ff-only on this checkout
-omarchy-update-keyring
-omarchy-update-system-pkgs  pacman -Syu
-omarchy-migrate             migrations
-omarchy-hook post-update    ~/.config/omarchy/hooks/post-update.d/*
-omarchy-update-aur-pkgs / -mise / -orphan-pkgs
-```
+Never reset, rebase or force-push the branch: the `--ff-only` pull fails and aborts the whole update.
 
-The checkout is pulled *first*, so an `omarchy update` on the second machine picks
-up whatever was pushed from the first. Nothing else is needed day to day.
+### Merging an upstream release
 
-### Moving onto a new upstream release
+Final `vX.Y.Z` tags only, never `-rcN` or release branches. Merge promptly: under the dev link, migrations, `bin/` and `shell/` come from this checkout, so a lagging branch runs old code against new packages. Check that the stable repo carries the release's packages first.
 
-Separate and occasional. Do it on one machine, push, and let the other machine
-take it through its next `omarchy update`.
-
-The fork sits on upstream's **release** line (the `vX.Y.Z` tags), *not* on
-`upstream/quattro`, which is upstream's development branch. There is one
-long-lived branch, `quattro-v4.5.0`, and a new release is **merged into it**: no
-new branch per release. The name is where the branch started, so read it as
-"4.5.0 and whatever final release has been merged since". The old `quattro`
-branch (the 4.0.x line) stays as a way back.
-
-Merge **final** release tags only, never `-rcN` ones. A tag descends from the one
-already merged, so the merge stays small and nothing is rewritten:
+Upstream tags sit on separate release branches, so merge with the last merged tag as base:
 
 ```bash
 git fetch upstream --tags
-git merge vX.Y.Z --no-edit
+git worktree add -b merge-vX.Y.Z ../omarchy-merge HEAD && cd ../omarchy-merge
+git merge --no-commit --no-ff -s ours vX.Y.Z
+git read-tree -u --reset "$(git merge-tree --write-tree --merge-base=vPREV HEAD vX.Y.Z | head -1)"
+# resolve conflict markers, git add -A, git commit
 ```
 
-When a conflict comes up:
+Conflicts: the fork wins in `config/hypr/*.lua`; elsewhere take upstream's and re-apply the fork's change; drop fork changes that no longer apply and say why in the merge commit.
 
-- Personal config (`config/hypr/*.lua`): the fork's version wins.
-- Shared code: take upstream's, then re-apply only what the fork adds.
-- A fork change that no longer applies: drop it, and say why in the merge commit.
-
-Then check, in this order:
+Verify, then fast-forward the live checkout from the worktree:
 
 ```bash
-git log --oneline vX.Y.Z..HEAD   # must show ONLY local commits (and merge commits)
-./test/cli
-./test/shell
+git diff --stat vX.Y.Z HEAD   # only fork changes
+./test/cli && ./test/shell    # recheck failures on a clean vX.Y.Z worktree
 ```
-
-Run the failing shell tests once on a pristine `vX.Y.Z` worktree: whatever fails
-there too is the host, not the merge.
-
-Push with a plain `git push`. A merge only adds commits, so every other machine's
-`omarchy-update-dev` (`git pull --ff-only`) keeps working. **Never reset, rebase
-or force-push this branch**: that breaks the pull on every other machine
-(`fatal: Not possible to fast-forward`), and since `omarchy update` runs under
-`set -e` it aborts the **whole** update before keyring, packages and migrations.
-
-### Do not let the fork lag a release
-
-`omarchy-migrate` reads `$OMARCHY_PATH/migrations`, and under `omarchy-dev-link`
-that is this checkout, not the package. The same goes for `bin/`, `shell/` and
-`themes/`.
-
-So when 4.5.1 lands, `omarchy update` upgrades the *packages* to 4.5.1 while this
-checkout keeps serving 4.5.0 code, including 4.5.0's migration set: 4.5.1's new
-migrations never run. Move the fork onto each release promptly rather than
-deferring it.
-
-That is the state today, until the final 4.6.0 tag is merged. The stable package
-repo already ships 4.6.0 (`pacman -Q omarchy`) while the branch is still 4.5.0, so
-4.6.0's new migrations do not run from this checkout. A 4.5.0 migration can also
-wait forever on a 4.6.0 package: `1792504295` did, because 4.6.0's
-`omarchy-settings` declares no mise tools, and it aborted `omarchy update`. The
-branch carries upstream's 4.6.0 copy of that one file for that reason, and the
-merge brings the rest.
 
 ## License
 
