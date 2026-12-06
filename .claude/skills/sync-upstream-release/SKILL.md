@@ -37,14 +37,19 @@ way). Only tagged releases (`vX.Y.Z`) get merged in.
 
 3. **Check working tree is clean** (`git status`) before merging.
 
-4. **Merge the tag directly** into the current branch (this is the
-   established pattern here — see commit `91bde129`, "Merge tag 'v4.0.3' into
-   quattro"):
-   ```bash
-   git merge <tag> --no-edit
-   ```
+4. **Check the stable repo has the release's packages** (`omarchy-settings` at
+   the tag's version in `https://pkgs.omarchy.org/stable/x86_64/omarchy.db`).
+   The checkout is the live `$OMARCHY_PATH`, so merging ahead of the packages
+   runs migrations for packages that don't exist yet.
 
-5. **Resolve any conflicts.** For each conflicted file, check whether it's a
+5. **Merge in a worktree, with the last merged tag as base.** Upstream tags sit
+   on separate release branches, so a plain `git merge <tag>` picks an old
+   merge base and conflicts in hundreds of files the fork never touched. Follow
+   "Merging an upstream release" in `README.md`
+   (`git merge-tree --write-tree --merge-base=<prev-tag> HEAD <tag>`), then
+   fast-forward the live checkout once the worktree is committed and tested.
+
+6. **Resolve any conflicts.** For each conflicted file, check whether it's a
    real textual conflict or a semantic one (e.g. both sides touched the same
    list/config in different places and git auto-merged it without markers,
    like `install/hardware/all.sh` history shows). For anything where the
@@ -52,7 +57,7 @@ way). Only tagged releases (`vX.Y.Z`) get merged in.
    and **ask the user** rather than guessing. Do not resolve by silently
    discarding either side's change.
 
-6. **Run the test suite** before considering the sync done:
+7. **Run the test suite** before considering the sync done:
    ```bash
    ./test/all
    ```
@@ -60,7 +65,7 @@ way). Only tagged releases (`vX.Y.Z`) get merged in.
    fallout from merging v4.0.3") — expect this class of breakage and fix it
    in a separate commit on top of the merge commit, not by amending the merge.
 
-7. **Do not push** without explicit confirmation — leave the merge commit
+8. **Do not push** without explicit confirmation — leave the merge commit
    local and let the user decide when to push `origin/quattro`.
 
 ## Notes
