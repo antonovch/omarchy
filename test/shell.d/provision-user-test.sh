@@ -43,7 +43,7 @@ done
 
 pass "omarchy-provision-user provisions Antigravity and Hermes skills"
 
-grep -qxF "xdg-mime default google-chrome.desktop text/html x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown" "$TEST_COMMAND_LOG" ||
+grep -qxF "xdg-mime default firefox.desktop text/html x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown" "$TEST_COMMAND_LOG" ||
   fail "omarchy-provision-user sets the default browser via xdg-mime" "$(cat "$TEST_COMMAND_LOG")"
 pass "omarchy-provision-user sets the default browser via xdg-mime"
 

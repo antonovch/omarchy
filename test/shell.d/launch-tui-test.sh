@@ -91,7 +91,9 @@ PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-launch-or-focus-webapp" Calendar "https://example.com/?a=1&b=\$(touch '$marker')"
 [[ ! -e $marker ]] || fail "launch-or-focus-webapp does not execute shell metacharacters in URLs"
 mapfile -d '' -t webapp_args <"$test_tmp/webapp-argv"
-[[ ${#webapp_args[@]} == 1 && ${webapp_args[0]} == "https://example.com/?a=1&b=\$(touch '$marker')" ]] ||
+# The window pattern follows the URL as the web app's name, which
+# omarchy-launch-webapp uses to find a firefoxpwa site (this fork).
+[[ ${#webapp_args[@]} == 2 && ${webapp_args[0]} == "https://example.com/?a=1&b=\$(touch '$marker')" && ${webapp_args[1]} == "Calendar" ]] ||
   fail "launch-or-focus-webapp preserves URLs with & and \$()" "${webapp_args[*]}"
 pass "launch-or-focus-webapp preserves URL metacharacters without eval"
 

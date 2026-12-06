@@ -138,19 +138,22 @@ run_lid_open() {
 
 setup_lid_open locked 1 ok 0
 run_lid_open
-[[ ${calls[0]:-} == "omarchy-shell lock wake" && ${calls[*]} != *omarchy-system-wake* ]] ||
+# An open lid first lifts a manual "laptop display off" override (this fork).
+[[ ${calls[0]:-} == "omarchy-hyprland-monitor-clamshell" ]] ||
+  fail "an open lid reconciles the built-in display first" "calls: ${calls[*]}"
+[[ ${calls[1]:-} == "omarchy-shell lock wake" && ${calls[*]} != *omarchy-system-wake* ]] ||
   fail "locked lid open wakes through the lock service" "calls: ${calls[*]}"
 pass "locked lid open wakes through the lock service"
 
 setup_lid_open unlocked 1 unlocked 0
 run_lid_open
-[[ ${calls[1]:-} == "omarchy-system-wake" ]] ||
+[[ ${calls[2]:-} == "omarchy-system-wake" ]] ||
   fail "unlocked lid open falls back to omarchy-system-wake" "calls: ${calls[*]}"
 pass "unlocked lid open falls back to omarchy-system-wake"
 
 setup_lid_open unreachable 1 "" 1
 run_lid_open
-[[ ${calls[1]:-} == "omarchy-system-wake" ]] ||
+[[ ${calls[2]:-} == "omarchy-system-wake" ]] ||
   fail "lid open falls back to omarchy-system-wake when omarchy-shell fails" "calls: ${calls[*]}"
 pass "lid open falls back to omarchy-system-wake when omarchy-shell fails"
 
@@ -165,7 +168,7 @@ exit 1
 SH
 chmod +x "$mock_bin/omarchy-hw-laptop-closed"
 run_lid_open
-[[ ${calls[0]:-} == "omarchy-shell lock wake" ]] ||
+[[ ${calls[1]:-} == "omarchy-shell lock wake" ]] ||
   fail "lid open retries a briefly stale closed reading before skipping wake" "calls: ${calls[*]}"
 pass "lid open retries a briefly stale closed reading before skipping wake"
 
