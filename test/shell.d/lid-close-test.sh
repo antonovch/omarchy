@@ -17,7 +17,7 @@ setup_scenario() {
   mkdir -p "$mock_bin"
   : >"$call_log"
 
-  local closed="$2" docked="$3" passwordless="${4:-1}"
+  local closed="$2" docked="$3" passwordless="${4:-1}" on_ac="${5:-0}"
 
   cat >"$mock_bin/omarchy-hw-laptop-closed" <<SH
 #!/bin/bash
@@ -30,6 +30,18 @@ SH
   cat >"$mock_bin/omarchy-setup-security-passwordless-login" <<SH
 #!/bin/bash
 exit $passwordless
+SH
+  cat >"$mock_bin/omarchy-power-present" <<SH
+#!/bin/bash
+exit $on_ac
+SH
+  cat >"$mock_bin/omarchy-sleep-disabled" <<'SH'
+#!/bin/bash
+exit 1
+SH
+  cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+echo "systemctl $*" >>"$CALL_LOG"
 SH
   for command in omarchy-system-lock omarchy-hyprland-monitor-clamshell; do
     cat >"$mock_bin/$command" <<SH
@@ -108,6 +120,31 @@ pass "undocked lid close does not lock when passwordless login is active"
 [[ ${calls[0]} == "omarchy-hyprland-monitor-clamshell" ]] ||
   fail "undocked lid close with passwordless login still reconciles displays" "calls: ${calls[*]}"
 pass "undocked lid close with passwordless login still reconciles displays"
+
+# logind is told to ignore the lid, so the handler itself suspends when the lid
+# shuts with no monitor and no AC, after the displays are reconciled.
+setup_scenario battery_undocked 0 1 1 1
+run_lid_close
+[[ ${calls[-1]} == "systemctl suspend" ]] ||
+  fail "undocked lid close on battery suspends last" "calls: ${calls[*]}"
+pass "undocked lid close on battery suspends last"
+
+# Docked, on AC, or an open lid (a replayed binding) must never suspend.
+for case in "docked 0 0 1 1" "on_ac 0 1 1 0" "open_lid 1 1 1 1"; do
+  read -r name closed docked passwordless on_ac <<<"$case"
+  setup_scenario "no_suspend_$name" "$closed" "$docked" "$passwordless" "$on_ac"
+  run_lid_close
+  [[ ${calls[*]} != *"systemctl suspend"* ]] ||
+    fail "lid close does not suspend: $name" "calls: ${calls[*]}"
+  pass "lid close does not suspend: $name"
+done
+
+setup_scenario sleep_disabled 0 1 1 1
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-sleep-disabled"
+run_lid_close
+[[ ${calls[*]} != *"systemctl suspend"* ]] ||
+  fail "lid close does not suspend where sleep is disabled" "calls: ${calls[*]}"
+pass "lid close does not suspend where sleep is disabled"
 
 # Lid open: wakes via the lock service when locked, falls back to
 # omarchy-system-wake when unlocked or unreachable, retries a briefly stale

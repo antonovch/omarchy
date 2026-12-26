@@ -20,3 +20,13 @@ if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-setup
 fi
 
 omarchy-hyprland-monitor-clamshell
+
+# This fork runs logind with HandleLidSwitch=ignore, so that unplugging a hub
+# that carries both the monitor and AC power (which drops the docked and
+# external-power rules at once) does not suspend a lid that is still shut. No
+# switch event fires on an unplug, so suspending here, on an actual close, keeps
+# the stock behavior for the case that matters: lid shut with no monitor and no
+# AC. If logind still handles the lid itself, this request is a harmless repeat.
+if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-power-present && ! omarchy-sleep-disabled; then
+  systemctl suspend >/dev/null 2>&1 || true
+fi
