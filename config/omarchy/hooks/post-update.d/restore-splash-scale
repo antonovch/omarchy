@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# Re-assert this fork's omarchy.splash.scale support in the boot splash after an
+# omarchy-settings upgrade.
+#
+# The boot splash's session script is copied into the initramfs from a fixed
+# system path, /usr/share/omarchy/default/splash/, which omarchy-dev-link cannot
+# shadow, so a package upgrade puts upstream's script back. Upstream's draws the
+# prompt at the scale it guesses and ignores omarchy.splash.scale.
+#
+# Set the pin with `sudo omarchy-boot-cmdline set splash-scale omarchy.splash.scale=1`;
+# this hook then keeps the script that honours it installed. It does nothing on a
+# machine without the pin, and nothing while the installed script already matches
+# the checkout's, so a normal update never rebuilds the boot images (slow).
+#
+# The checkout's script replaces the package's whole, so it must come from the
+# release the package is at or a later one. A checkout that has not merged the
+# installed release yet is left alone: copying its older script over the
+# package's newer files would leave the splash half old, half new.
+
+if [[ ! -f /etc/limine-entry-tool.d/splash-scale.conf && ! -f /etc/cmdline.d/splash-scale.conf ]]; then
+  exit 0
+fi
+
+source_script="$OMARCHY_PATH/default/splash/session"
+installed_script="/usr/share/omarchy/default/splash/session"
+
+if cmp -s "$source_script" "$installed_script"; then
+  exit 0
+fi
+
+# "omarchy-settings 4.6.0-1" is release v4.6.0, whose tag the checkout must hold.
+version=$(pacman -Q omarchy-settings 2>/dev/null) || exit 0
+version=${version#* }
+version=${version%-*}
+
+if ! git -C "$OMARCHY_PATH" merge-base --is-ancestor "v$version" HEAD 2>/dev/null; then
+  echo "Not restoring the boot splash scale pin: this checkout has not merged v$version, the installed omarchy-settings. Merge it, then run this hook again." >&2
+  exit 0
+fi
+
+echo "Restoring the boot splash scale pin after package upgrade"
+sudo install -m 755 "$source_script" "$installed_script"
+sudo omarchy-update-boot-splash

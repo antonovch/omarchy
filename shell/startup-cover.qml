@@ -54,13 +54,23 @@ ShellRoot {
     return { width, height, scale }
   }
 
-  // The scale the boot splash's sway gave a monitor. On firmware (simpledrm),
-  // use the scale session wrote for a monitor at the firmware framebuffer's
-  // mode; every other monitor (and native KMS) mirrors sway's default
-  // (compute_default_scale, sway/config/output.c): 2 for a mode at least
-  // 1200 px tall at over 192 DPI both ways, else 1.
+  // The scale omarchy.splash.scale pinned on every output, which session
+  // records as "* * SCALE" in the same file, or 0 when none was.
+  readonly property real pinnedSplashScale: {
+    const parts = String(splashScaleFile.text() || "").trim().split(/\s+/)
+    const scale = Number(parts[2])
+    return parts.length === 3 && parts[0] === "*" && parts[1] === "*" && scale >= 1 && scale <= 4 ? scale : 0
+  }
+
+  // The scale the boot splash's sway gave a monitor. A pinned scale is every
+  // monitor's. On firmware (simpledrm), use the scale session wrote for a
+  // monitor at the firmware framebuffer's mode; every other monitor (and
+  // native KMS) mirrors sway's default (compute_default_scale,
+  // sway/config/output.c): 2 for a mode at least 1200 px tall at over 192 DPI
+  // both ways, else 1.
   function splashScale(monitor) {
     const info = monitor.lastIpcObject
+    if (pinnedSplashScale > 0) return pinnedSplashScale
     if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
       return firmwareSplash.scale
     }

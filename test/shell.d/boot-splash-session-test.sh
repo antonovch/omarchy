@@ -300,8 +300,9 @@ pass "the splash stops asking for a volume another agent opened"
 scale_root=$test_tmp/scale
 mkdir -p "$scale_root/sys/class/drm/card0-Unknown-1" "$scale_root/sys/class/graphics/fb0" \
          "$scale_root/sys/class/dmi/id" "$scale_root/sys/firmware/devicetree/base" "$scale_root/run"
-sed -n '/^write_output_conf() {/,/^}/p' "$ROOT/default/splash/session" |
-  sed -e "s|/sys/class/drm|$scale_root/sys/class/drm|g" \
+sed -n '/^pinned_scale() {/,/^}/p; /^write_output_conf() {/,/^}/p' "$ROOT/default/splash/session" |
+  sed -e "s|/proc/cmdline|$scale_root/cmdline|g" \
+      -e "s|/sys/class/drm|$scale_root/sys/class/drm|g" \
       -e "s|/sys/class/graphics/fb0/virtual_size|$scale_root/sys/class/graphics/fb0/virtual_size|g" \
       -e "s|/sys/class/dmi/id/chassis_type|$scale_root/sys/class/dmi/id/chassis_type|g" \
       -e "s|/sys/firmware/devicetree/base/chassis-type|$scale_root/sys/firmware/devicetree/base/chassis-type|g" \
@@ -355,6 +356,27 @@ printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
 [[ $(run_output_conf /dev/dri/card1 2880x1920 10) == "|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
   fail "write_output_conf clears output.conf and scale file on native KMS"
 pass "write_output_conf scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
+
+# omarchy.splash.scale=N pins every output, native or firmware, over the guess,
+# and is recorded as "* * N" for the cover. Anything outside 1 to 4 in steps of
+# a hundredth is ignored, and the last one given wins.
+pinned() {
+  printf '%s\n' "$1" >"$scale_root/cmdline"
+  run_output_conf "${2:-/dev/dri/card0}" 2560x1600 10
+}
+[[ $(pinned "quiet omarchy.splash.scale=1 splash") == "output * scale 1|* * 1" ]] ||
+  fail "a pinned scale of 1 beats the guess of 2 on a HiDPI laptop panel"
+[[ $(pinned "omarchy.splash.scale=1.6" /dev/dri/card1) == "output * scale 1.6|* * 1.6" ]] ||
+  fail "a pinned scale holds on native KMS, where there was none"
+[[ $(pinned "omarchy.splash.scale=2 omarchy.splash.scale=1.25") == "output * scale 1.25|* * 1.25" ]] ||
+  fail "the last omarchy.splash.scale wins"
+for bad in omarchy.splash.scale= omarchy.splash.scale=0 omarchy.splash.scale=5 omarchy.splash.scale=1.555 \
+  omarchy.splash.scale=abc omarchy.splash.scale=-1 xomarchy.splash.scale=1; do
+  [[ $(pinned "$bad") == "output * scale 2|2560 1600 2" ]] ||
+    fail "an invalid omarchy.splash.scale leaves the guess alone" "$bad"
+done
+rm -f "$scale_root/cmdline"
+pass "omarchy.splash.scale pins every output's scale, native or firmware, and ignores invalid values"
 
 # If stop writes $run/stopping while session is waiting for seatd to exit
 # after simpledrm is unbound, session exits immediately instead of stalling

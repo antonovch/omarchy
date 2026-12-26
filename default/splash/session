@@ -182,14 +182,41 @@ case " $(cat /proc/cmdline) " in
   *" omarchy.splash.debug "*) debug=--debug ;;
 esac
 
+# omarchy.splash.scale=N on the kernel command line, for a panel whose prompt
+# comes out too large or too small at the scale it gets below: 1 to 4, in
+# steps of a hundredth (1, 1.6, 2). The last one given wins, and anything else
+# prints nothing, which leaves the scale to the guess below.
+pinned_scale() {
+  local cmdline value
+  read -r cmdline 2>/dev/null </proc/cmdline || return 0
+  case " $cmdline " in
+    *" omarchy.splash.scale="*)
+      value=${cmdline##*omarchy.splash.scale=}
+      value=${value%% *}
+      case $value in
+        [1-4] | [1-3].[0-9] | [1-3].[0-9][0-9]) echo "$value" ;;
+      esac
+      ;;
+  esac
+}
+
 # simpledrm reports no EDID, so sway defaults to scale 1 even on HiDPI panels.
 # Pick scale 2 from the framebuffer's shorter side and chassis type while on
 # firmware, and record "W H SCALE" for shell/startup-cover.qml so the handoff
-# matches only monitors at that mode. Clear both on native KMS.
+# matches only monitors at that mode. Clear both on native KMS. A pinned scale
+# (above) takes every output, native or firmware, and is recorded as
+# "* * SCALE" for the cover to apply to every monitor.
 write_output_conf() {
-  local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1
+  local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1 pinned
   >"$run/output.conf"
   rm -f /run/omarchy-splash-scale
+  pinned=$(pinned_scale)
+  if [ -n "$pinned" ]; then
+    echo "output * scale $pinned" >"$run/output.conf"
+    echo "* * $pinned" >/run/omarchy-splash-scale
+    chmod 0644 /run/omarchy-splash-scale
+    return 0
+  fi
   [ "$devices" = "$firmware" ] || return 0
   for modes in /sys/class/drm/"${card##*/}"-*/modes; do
     read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break

@@ -119,6 +119,18 @@ Branch: `quattro-v4.5.0` (the only one; upstream releases are merged into it).
 
 Pre-4.0 machine: run upstream's `bin/omarchy-upgrade-to-quattro` instead of step 1 (back up `~/.config/hypr/monitors.lua`; it replaces `hypr/*.lua`), then continue from step 2.
 
+### Boot splash scale
+
+4.6's boot splash draws the drive-unlock prompt at scale 2 on a Retina panel, with no setting for it. `omarchy.splash.scale=N` pins it (`default/splash/session`; the startup cover follows). The initramfs copies `session` from `/usr/share/omarchy/default/splash/`, which the dev link cannot shadow and every `omarchy-settings` upgrade overwrites, so a post-update hook puts the checkout's copy back while the pin is set.
+
+```bash
+omarchy-refresh-config omarchy/hooks/post-update.d/restore-splash-scale
+sudo omarchy-boot-cmdline set splash-scale omarchy.splash.scale=1
+bash ~/.config/omarchy/hooks/post-update.d/restore-splash-scale   # installs session, rebuilds the boot images
+```
+
+To go back to upstream's behaviour: `sudo omarchy-boot-cmdline unset splash-scale`, `sudo pacman -S omarchy-settings` (puts the package's `session` back) and `sudo omarchy-update-boot-splash`.
+
 ### Workspaces
 
 Global workspace numbering instead of 4.5's per-monitor blocks (`config/hypr/workspaces.lua`). Set `global_workspaces = false` there for upstream behaviour.
