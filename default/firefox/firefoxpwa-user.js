@@ -8,4 +8,4 @@ user_pref("firefoxpwa.openOutOfScopeInDefaultBrowser", true);
 // Sign-in pages stay in the app. A web app's profile is separate from the
 // browser's, so a login finished in the browser never reaches the app.
 // Comma-separated host patterns; no spaces.
-user_pref("firefoxpwa.allowedDomains", "accounts.google.com,accounts.youtube.com,login.microsoftonline.com,login.live.com,appleid.apple.com");
+user_pref("firefoxpwa.allowedDomains", "accounts.google.com,accounts.youtube.com,workspace.google.com,calendar.google.com,login.microsoftonline.com,login.live.com,appleid.apple.com");
