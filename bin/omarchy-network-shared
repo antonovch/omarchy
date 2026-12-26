@@ -48,9 +48,18 @@ connection_for() {
   uuid=$(nmcli -t -f UUID,DEVICE connection show --active 2>/dev/null |
     awk -F: -v device="$device" '$2 == device { print $1; exit }')
 
-  # No active profile when the cable is out; fall back to one bound to the device.
-  [[ -n $uuid ]] || uuid=$(nmcli -t -f UUID,DEVICE connection show 2>/dev/null |
-    awk -F: -v device="$device" '$2 == device { print $1; exit }')
+  # No active profile when the cable is out (the DEVICE column is only filled
+  # for active connections), so fall back to an ethernet profile pinned to the
+  # device by interface name.
+  if [[ -z $uuid ]]; then
+    local candidate
+    while read -r candidate; do
+      if [[ $(nmcli -g connection.interface-name connection show "$candidate" 2>/dev/null) == "$device" ]]; then
+        uuid=$candidate
+        break
+      fi
+    done < <(nmcli -t -f UUID,TYPE connection show 2>/dev/null | awk -F: '$2 == "802-3-ethernet" { print $1 }')
+  fi
 
   printf '%s\n' "$uuid"
 }
