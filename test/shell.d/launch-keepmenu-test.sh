@@ -14,6 +14,7 @@ cat >"$mock_bin/keepmenu" <<'SH'
 #!/bin/bash
 
 printf 'keepmenu:%s|%s\n' "$*" "${OMARCHY_PINENTRY_LABEL:-}"
+printf '%s|%s\n' "${OMARCHY_PINENTRY_VAULT:-}" "${OMARCHY_PINENTRY_KEYFILE:-}" >"$HOME/vault"
 SH
 chmod +x "$mock_bin/keepmenu"
 
@@ -69,6 +70,18 @@ output=$(run_launcher)
 [[ $output == "keepmenu:|KeePass database: ~/Sync/passes.kdbx" ]] ||
   fail "launcher names the single configured database" "output: $output"
 pass "launcher names the single configured database"
+
+# The PIN is only for that database, so the prompt is told which one it is, and
+# told nothing when the command line opens a different one.
+sed -i 's|^keyfile_1 = |&~/Sync/passes.key|' "$config_file"
+run_launcher --totp >/dev/null
+[[ $(<"$fake_home/vault") == "~/Sync/passes.kdbx|~/Sync/passes.key" ]] ||
+  fail "launcher tells the prompt which vault it opens" "$(<"$fake_home/vault")"
+for other in "-d other.kdbx" "--database=other.kdbx" "-c other.ini"; do
+  run_launcher $other >/dev/null
+  [[ $(<"$fake_home/vault") == "|" ]] || fail "launcher offers no PIN for $other" "$(<"$fake_home/vault")"
+done
+pass "launcher tells the prompt which vault it opens"
 
 # A user who picked their own menu keeps it; only the shipped default is claimed.
 new_home custom

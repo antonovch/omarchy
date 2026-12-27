@@ -1,69 +1,269 @@
-#!/bin/bash
+#!/usr/bin/python3 -I
 
 # omarchy:summary=Assuan pinentry backend that prompts through the Omarchy shell
 # omarchy:hidden=true
+"""Password prompt for GnuPG-style callers, with an optional PIN for keepmenu.
 
-# Invoked by GnuPG-style callers (keepmenu's `pinentry =` setting) as the
-# `pinentry` binary itself, never by a user typing a command. It speaks only
-# the slice of the Assuan protocol keepmenu's own client actually uses: one
-# SETDESC followed by one GETPIN, answered with a single `D <pin>` line. It is
-# not a spec-complete pinentry — passphrases are sent back unescaped (no %XX
-# decoding/encoding), matching what keepmenu's own parser reads today.
-#
-# $OMARCHY_PINENTRY_LABEL overrides the caller's SETDESC on the dialog. Callers
-# describe the secret poorly when they describe it at all — keepmenu only ever
-# says "Enter Password", which reads like the login password in a dialog that
-# deliberately looks like the sudo one.
+keepmenu runs this as its `pinentry =` program. It speaks only the slice of the
+Assuan protocol keepmenu uses: SETDESC, then GETPIN, answered with one
+`D <password>` line. Passwords go back unescaped, as keepmenu reads them.
 
-set -euo pipefail
+OMARCHY_PINENTRY_LABEL replaces the caller's description on the dialog, since
+keepmenu only ever says "Enter Password".
 
-description=""
+OMARCHY_PINENTRY_VAULT (and OMARCHY_PINENTRY_KEYFILE, if it has one) names the
+KeePass database being opened, and turns the PIN on for a vault that holds an
+entry called "keepmenu PIN", with the PIN as its password:
 
-printf 'OK Pleased to meet you\n'
+- Once the master password has opened the vault, it is kept in the kernel's user
+  keyring, encrypted with a key derived from that PIN. The keyring is memory that
+  is never written to disk and is gone after logout.
+- The next time keepmenu locks and asks, the PIN gives the password back. Three
+  wrong ones drop the kept copy, and only the master password works again.
 
-while IFS= read -r line; do
-  case "$line" in
-    SETDESC\ *)
-      description="${line#SETDESC }"
-      printf 'OK\n'
-      ;;
-    GETPIN*)
-      selection_file=$(mktemp)
-      done_file=$(mktemp)
-      rm -f "$done_file"
-      trap 'rm -f "$selection_file" "$done_file"' EXIT
+The PIN itself is only ever read from the opened vault. It keeps out someone at
+the unlocked desktop. A program running as this user could copy the encrypted
+password and try every PIN on it.
+"""
 
-      payload=$(perl -MEncode=decode -MJSON::PP=encode_json -e '
-        my $payload = {
-          message => decode("UTF-8", $ARGV[0]),
-          selectionFile => decode("UTF-8", $ARGV[1]),
-          doneFile => decode("UTF-8", $ARGV[2])
-        };
-        print encode_json($payload)
-      ' "${OMARCHY_PINENTRY_LABEL:-$description}" "$selection_file" "$done_file")
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
 
-      omarchy-shell pinentry show "$payload" >/dev/null
+PIN_ENTRY = "keepmenu PIN"
+TRIES = 3
+# What a kept password starts with: the tries left, and the process it was last
+# given to, as a pid and the time that process started.
+RECORD = struct.Struct("<BIQ")
 
-      while [[ ! -e $done_file ]]; do
-        sleep 0.05
-      done
 
-      if [[ -s $selection_file ]]; then
-        printf 'D %s\n' "$(<"$selection_file")"
-        printf 'OK\n'
-      else
-        printf 'ERR 83886179 Operation cancelled <pinentry>\n'
-      fi
+class Cancelled(Exception):
+  """The dialog was dismissed, or the shell could not show it."""
 
-      rm -f "$selection_file" "$done_file"
-      ;;
-    BYE*)
-      printf 'OK\n'
-      break
-      ;;
-    "") ;;
-    *)
-      printf 'OK\n'
-      ;;
-  esac
-done
+
+def ask(message, kind="password"):
+  """What the user types into the shell's dialog.
+
+  The shell connects to a socket for as long as the dialog is open and writes the
+  answer to it, so the password never touches a file or a command line, and
+  either side going away ends the prompt for the other.
+  """
+  runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+
+  with tempfile.TemporaryDirectory(prefix="omarchy-pinentry-", dir=runtime) as folder, socket.socket(socket.AF_UNIX) as server:
+    path = f"{folder}/reply"
+    server.bind(path)
+    server.listen(1)
+    server.settimeout(10)
+    payload = json.dumps({"message": message, "kind": kind, "socket": path})
+
+    try:
+      subprocess.run(["omarchy-shell", "pinentry", "show", payload], check=True, stdout=subprocess.DEVNULL)
+      shell = server.accept()[0]
+    except (OSError, subprocess.CalledProcessError) as error:
+      raise Cancelled from error
+
+    with shell, shell.makefile("rb") as reply:
+      answer = reply.readline()
+
+  # A line cut short is a shell that went away, not an answer.
+  if not answer.endswith(b"\n") or answer == b"\n":
+    raise Cancelled
+  return answer[:-1].decode()
+
+
+def process_id(pid):
+  """A process as (pid, start time), which no later process shares, and its parent."""
+  with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as file:
+    fields = file.read().rpartition(")")[2].split()
+  return (pid, int(fields[19])), int(fields[1])
+
+
+def callers():
+  """The processes this one was started from, nearest first."""
+  pid = os.getppid()
+  while pid > 1:
+    try:
+      caller, pid = process_id(pid)
+    except OSError:
+      return
+    yield caller
+
+
+class Kept:
+  """The encrypted master password of one vault, in the kernel's user keyring."""
+
+  def __init__(self, vault):
+    self.name = f"omarchy-pinentry:{os.path.realpath(vault)}"
+
+  @staticmethod
+  def keyctl(*args, payload=None):
+    return subprocess.run(["keyctl", *args], input=payload, capture_output=True, check=False)
+
+  def load(self):
+    """(tries left, process last given to, encrypted password), or None."""
+    found = self.keyctl("search", "@u", "user", self.name)
+    if found.returncode != 0:
+      return None
+    record = self.keyctl("pipe", found.stdout.decode().strip())
+    if record.returncode != 0 or len(record.stdout) <= RECORD.size:
+      return None
+    tries, *owner = RECORD.unpack_from(record.stdout)
+    return tries, tuple(owner), record.stdout[RECORD.size :]
+
+  def store(self, tries, owner, sealed):
+    self.keyctl("padd", "user", self.name, "@u", payload=RECORD.pack(tries, *owner) + sealed)
+
+  def forget(self):
+    found = self.keyctl("search", "@u", "user", self.name)
+    if found.returncode == 0:
+      self.keyctl("unlink", found.stdout.decode().strip(), "@u")
+
+
+# Both crypto libraries are what pykeepass, and so keepmenu, opens vaults with.
+def cipher(pin, salt, nonce):
+  from argon2.low_level import Type, hash_secret_raw
+  from Cryptodome.Cipher import AES
+
+  # About half a second and 256 MiB for every guess at a stolen copy.
+  key = hash_secret_raw(pin.encode(), salt, time_cost=3, memory_cost=256 * 1024, parallelism=4, hash_len=32, type=Type.ID)
+  return AES.new(key, AES.MODE_GCM, nonce=nonce)
+
+
+def seal(password, pin):
+  salt, nonce = os.urandom(16), os.urandom(16)
+  sealed, tag = cipher(pin, salt, nonce).encrypt_and_digest(password.encode())
+  return salt + nonce + tag + sealed
+
+
+def unseal(sealed, pin):
+  """The password, or None for a wrong PIN."""
+  try:
+    return cipher(pin, sealed[:16], sealed[16:32]).decrypt_and_verify(sealed[48:], sealed[32:48]).decode()
+  except ValueError:
+    return None
+
+
+def ask_pin(kept, label):
+  """The kept password in exchange for its PIN, or None once the tries run out."""
+  message = label
+
+  while record := kept.load():
+    tries, owner, sealed = record
+    pin = ask(message, "pin")
+
+    # Spent before the PIN is checked, so stopping this process saves no try.
+    if tries > 1:
+      kept.store(tries - 1, owner, sealed)
+    else:
+      kept.forget()
+
+    password = unseal(sealed, pin)
+    if password is not None:
+      kept.store(TRIES, owner, sealed)
+      return password
+
+    message = f"Wrong PIN, {tries - 1} {'try' if tries == 2 else 'tries'} left"
+
+  return None
+
+
+def pin_in(vault):
+  """The PIN an opened vault holds, unless its entry was deleted to the recycle bin."""
+  bin_group = vault.recyclebin_group
+  for entry in vault.find_entries(title=PIN_ENTRY):
+    if bin_group is None or entry.path[: len(bin_group.path)] != bin_group.path:
+      return entry.password
+  return None
+
+
+def remember(vault, keyfile, owner):
+  """Keep the password on stdin if it opens the vault and the vault holds a PIN."""
+  from pykeepass import PyKeePass
+  from pykeepass.exceptions import CredentialsError
+
+  password = sys.stdin.read()
+  kept = Kept(vault)
+
+  try:
+    pin = pin_in(PyKeePass(vault, password=password, keyfile=keyfile))
+  except CredentialsError:
+    # The vault's password was changed since this one was kept.
+    pin = None
+
+  if pin:
+    kept.store(TRIES, owner, seal(password, pin))
+  else:
+    kept.forget()
+
+
+def remember_later(password, owner):
+  """Leave remember() running behind, so opening the vault again delays nobody."""
+  process = subprocess.Popen(
+    [sys.executable, "-I", __file__, "--remember", *map(str, owner)],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+  )
+  process.stdin.write(password.encode())
+  process.stdin.close()
+
+
+def get_password(label, vault):
+  if not vault:
+    return ask(label)
+
+  kept = Kept(vault)
+  record = kept.load()
+  owners = list(callers())
+
+  # The keepmenu that already has this vault open is asking about another one.
+  if record and record[1] in owners:
+    return ask(label)
+
+  password = ask_pin(kept, label) if record else None
+  if password is None:
+    password = ask("Too many wrong PINs, use the master password" if record else label)
+
+  remember_later(password, owners[0])
+  return password
+
+
+def serve():
+  vault = os.path.expanduser(os.environ.get("OMARCHY_PINENTRY_VAULT", ""))
+  description = ""
+  print("OK Pleased to meet you", flush=True)
+
+  for line in sys.stdin:
+    command, _, argument = line.rstrip("\n").partition(" ")
+
+    if command == "SETDESC":
+      description = argument
+    elif command == "GETPIN":
+      try:
+        password = get_password(os.environ.get("OMARCHY_PINENTRY_LABEL") or description, vault)
+      except Cancelled:
+        print("ERR 83886179 Operation cancelled <pinentry>", flush=True)
+        continue
+      print(f"D {password}")
+    elif not command:
+      continue
+
+    print("OK", flush=True)
+    if command == "BYE":
+      return
+
+
+if sys.argv[1:2] == ["--remember"]:
+  remember(
+    os.path.expanduser(os.environ["OMARCHY_PINENTRY_VAULT"]),
+    os.path.expanduser(os.environ.get("OMARCHY_PINENTRY_KEYFILE", "")) or None,
+    tuple(map(int, sys.argv[2:4])),
+  )
+else:
+  serve()

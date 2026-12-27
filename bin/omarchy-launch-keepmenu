@@ -39,12 +39,19 @@ fi
 # keepmenu's passphrase prompt only ever says "Enter Password", which reads like
 # the login password in a dialog that deliberately looks like the sudo one. Name
 # the database instead; keepmenu passes its environment on to pinentry.
-mapfile -t databases < <(sed -nE 's/^database_[0-9]+[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$config_file")
+config_values() {
+  sed -nE "s/^$1[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*\$/\\1/p" "$config_file"
+}
 
-if ((${#databases[@]} == 1)); then
+export OMARCHY_PINENTRY_LABEL="KeePass database"
+mapfile -t databases < <(config_values 'database_[0-9]+')
+
+# With one database, and no other named on the command line, that is the one the
+# prompt is for, so the prompt can offer the PIN kept in it (omarchy-pinentry).
+if ((${#databases[@]} == 1)) && [[ " $*" != *" -"[dc]* && " $*" != *" --"[dc][ao]* ]]; then
   export OMARCHY_PINENTRY_LABEL="KeePass database: ${databases[0]}"
-else
-  export OMARCHY_PINENTRY_LABEL="KeePass database"
+  export OMARCHY_PINENTRY_VAULT="${databases[0]}"
+  export OMARCHY_PINENTRY_KEYFILE=$(config_values 'keyfile_[0-9]+')
 fi
 
 exec keepmenu "$@"

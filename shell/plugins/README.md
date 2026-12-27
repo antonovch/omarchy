@@ -119,11 +119,13 @@ Its settings live in the `dock:` subtree of `shell.json`: `position` (`top`, `bo
 Theme-aware password prompt for GnuPG-style pinentry requests, styled
 identically to the polkit agent above (same `Color.polkit.*` tokens rather
 than a separate theme section). It registers its own `pinentry` IPC target
-(`omarchy-shell pinentry show '<jsonPayload>'`, carrying `message`,
-`selectionFile`, `doneFile`) using the same file-based selection round-trip
-as the image picker and menu plugins. `bin/omarchy-pinentry` is the actual
-`pinentry`-protocol binary that drives it — see its header comment for the
-Assuan slice it implements. Used by keepmenu (`config/keepmenu/config.ini`).
+(`omarchy-shell pinentry show '<jsonPayload>'`, carrying `message`, `kind`
+(`password` or `pin`) and `socket`). It connects to that unix socket for as long
+as the dialog is open and writes the answer to it as one line, so a password never
+reaches a file or a command line; closing without a line means cancelled.
+`bin/omarchy-pinentry` is the actual `pinentry`-protocol binary that drives it — see
+its header comment for the Assuan slice it implements and how the vault PIN works.
+Used by keepmenu (`config/keepmenu/config.ini`).
 
 ## Omarchy menu
 

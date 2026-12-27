@@ -32,40 +32,38 @@ Item {
 
   property bool dialogVisible: false
   property string currentMessage: ""
-  property string selectionFile: ""
-  property string doneFile: ""
+  property bool askingForPin: false
 
   function beginRequest(payloadJson) {
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
+    // A newer request takes the dialog over; the earlier caller sees its socket
+    // close, which it reads as cancelled.
+    if (replySocket.item) root.finish(null)
+
     root.currentMessage = String(payload.message || "")
-    root.selectionFile = String(payload.selectionFile || "")
-    root.doneFile = String(payload.doneFile || "")
+    root.askingForPin = payload.kind === "pin"
     passwordInput.text = ""
+    replySocket.path = String(payload.socket || "")
+    replySocket.active = true
     root.dialogVisible = true
     Qt.callLater(function() { passwordInput.forceActiveFocus() })
   }
 
+  // The answer goes straight down the caller's socket: a password on a command
+  // line can be read by every process, and one in a file by any that looks.
   function finish(value) {
-    if (!root.doneFile) {
-      root.dialogVisible = false
-      return
-    }
-
-    var activeSelectionFile = root.selectionFile
-    var activeDoneFile = root.doneFile
-    root.selectionFile = ""
-    root.doneFile = ""
     root.dialogVisible = false
     passwordInput.text = ""
 
-    if (value === null || value === undefined) {
-      resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
-    } else {
-      resultProc.command = ["bash", "-c", "printf '%s' " + Util.shellQuote(value) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+    if (replySocket.item) {
+      if (value) {
+        replySocket.item.write(value + "\n")
+        replySocket.item.flush()
+      }
+      replySocket.active = false
     }
-    resultProc.running = true
   }
 
   function submit() {
@@ -85,7 +83,19 @@ Item {
     }
   }
 
-  Process { id: resultProc }
+  // One socket per request, open for as long as its dialog is.
+  LazyLoader {
+    id: replySocket
+    property string path: ""
+
+    Socket {
+      path: replySocket.path
+      connected: true
+      // The caller went away, so nobody is waiting for an answer.
+      onConnectionStateChanged: if (!connected && root.dialogVisible) root.finish(null)
+      onError: root.finish(null)
+    }
+  }
 
   PanelWindow {
     id: panel
@@ -181,7 +191,7 @@ Item {
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText
-              text: I18n.t("polkit.enterPassword")
+              text: root.askingForPin ? I18n.t("pinentry.enterPin") : I18n.t("polkit.enterPassword")
               color: root.foreground
               opacity: 0.36
               font.family: root.fontFamily
