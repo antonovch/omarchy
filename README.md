@@ -126,9 +126,7 @@ Firefox and its web apps take their colors from the current theme's `colors.toml
 
 ### Removed packages
 
-`migrations/1798369401.sh` removes the stock packages this fork has no use for: Chrome, Chromium, LibreOffice, Superwhisper, `omarchy-local-ai`, `pi-coding-agent`, `playwright-cli`, and the Chinese, Japanese and Korean input engines. It runs once per machine, so anything installed again stays. Chrome and Chromium are under Install > Browser, LibreOffice is under Install, Superwhisper is under Setup > Defaults > Dictation, `omarchy setup input` brings an input engine back, and Install > Package has the rest.
-
-`omarchy reinstall pkgs` installs Omarchy's whole default list, these included.
+`migrations/1798369401.sh` removes the stock packages this fork has no use for: Chrome, Chromium, LibreOffice, Superwhisper, `omarchy-local-ai`, `pi-coding-agent`, `playwright-cli`, and the Chinese, Japanese and Korean input engines. They are also absent from `install/omarchy-base.packages`, so a new install and `omarchy reinstall pkgs` leave them out. The migration runs once per machine, so anything installed again stays. Chrome and Chromium are under Install > Browser, LibreOffice is under Install, Superwhisper is under Setup > Defaults > Dictation, `omarchy setup input` brings an input engine back, and Install > Package has the rest.
 
 ### Wired sharing
 

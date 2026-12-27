@@ -1,7 +1,11 @@
-# Chrome ships in the base packages, so it never goes through
-# omarchy-install-browser, and fresh installs mark every migration as already
-# applied. /etc/skel gives it its flags, but the native messaging hosts the
-# bundled extensions talk to have to be registered here.
+# Chrome is not in this fork's default packages. The native-host installers
+# create ~/.config/google-chrome even when the browser is absent, so skip them
+# until one is actually installed. A fresh install marks every migration as
+# already applied, and /etc/skel gives an installed Chrome its flags.
+if omarchy-pkg-missing google-chrome && omarchy-pkg-missing chromium; then
+  return 0
+fi
+
 omarchy-install-chromium-copy-url
 omarchy-install-chromium-ytdlp
 
