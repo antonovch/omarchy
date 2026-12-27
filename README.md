@@ -119,6 +119,10 @@ Branch: `quattro-v4.5.0` (the only one; upstream releases are merged into it).
 
 Pre-4.0 machine: run upstream's `bin/omarchy-upgrade-to-quattro` instead of step 1 (back up `~/.config/hypr/monitors.lua`; it replaces `hypr/*.lua`), then continue from step 2.
 
+### Firefox
+
+Firefox and its web apps take their colors from the current theme's `colors.toml`, so any theme works. [`default/firefox/theme-switcher/`](default/firefox/theme-switcher/README.md) covers how, and how to get a changed extension signed.
+
 ### Boot splash scale
 
 4.6's boot splash draws the drive-unlock prompt at scale 2 on a Retina panel, with no setting for it. `omarchy.splash.scale=N` pins it (`default/splash/session`; the startup cover follows). The initramfs copies `session` from `/usr/share/omarchy/default/splash/`, which the dev link cannot shadow and every `omarchy-settings` upgrade overwrites, so a post-update hook puts the checkout's copy back while the pin is set.

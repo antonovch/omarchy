@@ -1,17 +1,16 @@
 {
   "manifest_version": 2,
-  "name": "Theme Switcher",
-  "version": "0.3.0",
-  "description": "On-demand theme switcher",
+  "name": "Omarchy Theme",
+  "version": "1.0.0",
+  "description": "Colors Firefox from the current Omarchy theme",
   "background": {
-    "page": "background.html"
+    "scripts": ["background.js"]
   },
-  "permissions": ["nativeMessaging", "storage", "theme", "management"],
+  "permissions": ["nativeMessaging", "storage", "theme"],
   "browser_specific_settings": {
-    "gecko": { 
+    "gecko": {
       "id": "remote-theme-switcher@local",
       "data_collection_permissions": {
-        "opt_in": false,
         "required": ["none"]
       }
     }

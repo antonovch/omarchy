@@ -52,17 +52,17 @@ seed_system_title_bar() {
   fi
 }
 
-# The policy file with the theme-switcher extension's location filled in.
+# The policy file with the theme extension's location filled in.
 render_firefox_policies() {
   local xpi="$OMARCHY_PATH/default/firefox/theme-switcher/remote-theme-switcher@local.xpi"
 
-  sed "s|@@THEME_SWITCHER_XPI@@|file://$xpi|" "$OMARCHY_PATH/default/firefox/policies.json"
+  sed "s|@@THEME_EXTENSION_XPI@@|file://$xpi|" "$OMARCHY_PATH/default/firefox/policies.json"
 }
 
 # Policies + autoconfig for a root-owned Firefox install, given the distribution
 # dir inside the directory that holds the firefox binary (e.g. /usr/lib/firefox).
-# autoconfig.js points Firefox at firefox.cfg for defaultPref overrides that the
-# policy schema can't express.
+# autoconfig.js points Firefox at firefox.cfg for pref overrides that the policy
+# schema can't express.
 setup_firefox_preferences() {
   local distribution_dir="$1"
   local install_root="${distribution_dir%/distribution}"
@@ -76,15 +76,21 @@ setup_firefox_preferences() {
   browser_policy_install_firefox_autoconfig "$install_root"
 }
 
-# The same files for a runtime the user owns, so no root and none of the
-# root-owned hardening applies.
+# The policies for the firefoxpwa runtime, which the user owns, so no root and none
+# of the root-owned hardening applies. Two differ from the browser's: the runtime
+# is Mozilla's build in the user's home, which only its own updater ever updates,
+# and a web app has no use for the extension that installs web apps.
+#
+# No firefox.cfg here. firefoxpwa boots its own code through the runtime's
+# autoconfig.js and rewrites that file, so ours would either be lost or break it.
+# Preferences for web apps go in default/firefox/firefoxpwa-user.js.
 setup_firefox_runtime_preferences() {
   local runtime_dir="$1"
 
   mkdir -p "$runtime_dir/distribution" "$runtime_dir/defaults/pref"
-  render_firefox_policies >"$runtime_dir/distribution/policies.json"
-  cp -f "$OMARCHY_PATH/default/firefox/firefox.cfg" "$runtime_dir/firefox.cfg"
-  cp -f "$OMARCHY_PATH/default/firefox/autoconfig.js" "$runtime_dir/defaults/pref/autoconfig.js"
+  render_firefox_policies |
+    jq 'del(.policies.DisableAppUpdate, .policies.ExtensionSettings["firefoxpwa@filips.si"])' \
+      >"$runtime_dir/distribution/policies.json"
 
   # The widevine package enables its CDM for the system Firefox through default
   # prefs in that install. The runtime is a separate install, so without them
@@ -101,7 +107,7 @@ setup_firefox_runtime_preferences() {
 # unthemed. Give it the same treatment.
 setup_firefox_pwa() {
   omarchy-pkg-aur-add firefoxpwa || {
-    echo "Warning: firefoxpwa unavailable; web apps will fall back to Chromium."
+    echo "Warning: firefoxpwa unavailable; web apps will open as browser tabs."
     return 0
   }
 
@@ -119,24 +125,19 @@ setup_firefox_pwa() {
   fi
 }
 
-# Bridge omarchy-theme-firefox-set to the theme-switcher extension. The manifest
-# is shared by every Firefox install for this user, runtime included.
-setup_firefox_theme_switcher() {
+# Let the theme extension start the host that reads the current theme. The
+# manifest is shared by every Firefox install for this user, runtime included.
+setup_firefox_theme() {
   local host_dir="$HOME/.mozilla/native-messaging-hosts"
-  local host_bin="$HOME/.local/bin/firefox_theme_host.py"
 
-  mkdir -p "$(dirname "$host_bin")" "$host_dir" "$HOME/.config/firefox-theme-switcher"
-  install -m 0755 "$OMARCHY_PATH/default/firefox/theme-switcher/firefox_theme_host.py" "$host_bin"
-
-  cat >"$host_dir/com.local.theme_switcher.json" <<EOF
-{
-  "name": "com.local.theme_switcher",
-  "description": "Bridge to switch Firefox theme from a local UNIX socket",
-  "path": "$host_bin",
-  "type": "stdio",
-  "allowed_extensions": ["remote-theme-switcher@local"]
-}
-EOF
+  mkdir -p "$host_dir"
+  jq -n --arg path "$OMARCHY_PATH/default/firefox/theme-switcher/firefox_theme_host.py" '{
+    name: "com.local.theme_switcher",
+    description: "Hands Firefox the current Omarchy theme",
+    path: $path,
+    type: "stdio",
+    allowed_extensions: ["remote-theme-switcher@local"]
+  }' >"$host_dir/com.local.theme_switcher.json"
 }
 
 setup_firefox_wayland() {
@@ -207,9 +208,8 @@ firefox)
 
   setup_firefox_preferences /usr/lib/firefox/distribution
   setup_firefox_wayland
-  setup_firefox_theme_switcher
+  setup_firefox_theme
   setup_firefox_pwa
-  omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install firefox
   announce_browser_installed "Firefox"
   ;;
@@ -219,6 +219,7 @@ zen)
 
   setup_firefox_preferences /opt/zen-browser/distribution
   setup_firefox_wayland
+  setup_firefox_theme
   omarchy-lifecycle-dispatch post-install zen
   announce_browser_installed "Zen"
   ;;

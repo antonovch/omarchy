@@ -1,150 +1,69 @@
-#!/usr/bin/env python3
-import json, os, pathlib, select, signal, socket, struct, sys, time
+#!/usr/bin/python3 -I
+"""Native messaging host: hands Firefox the current Omarchy theme, then every one after it.
 
-STDIN_FD = sys.stdin.fileno()
+Firefox starts one of these per running profile, so the browser and each web app
+follow the theme on their own, with nothing shared between them. omarchy-theme-set
+renders default/themed/firefox.json.tpl into the theme and then renames that theme
+into place, and that rename is the event this waits for.
+"""
+import ctypes
+import json
+import os
+import select
+import struct
+import sys
 
-def read_exact(n):
-    """Read exactly n bytes from stdin fd (bypasses Python buffering)."""
-    buf = b""
-    while len(buf) < n:
-        chunk = os.read(STDIN_FD, n - len(buf))
-        if not chunk:
-            return None
-        buf += chunk
-    return buf
+CURRENT = os.path.expanduser("~/.local/state/omarchy/current")
+THEME = os.path.join(CURRENT, "theme", "firefox.json")
 
-def read_msg():
-    rawlen = read_exact(4)
-    if rawlen is None:
-        return None
-    msglen = struct.unpack("<I", rawlen)[0]
-    data = read_exact(msglen)
-    if data is None:
-        return None
-    return json.loads(data.decode("utf-8"))
+IN_MOVED_TO = 0x00000080
+IN_NONBLOCK = os.O_NONBLOCK
 
-def send_msg(obj):
-    data = json.dumps(obj).encode("utf-8")
-    payload = struct.pack("<I", len(data)) + data
-    sys.stdout.buffer.write(payload)
+
+def send_theme():
+    # A theme with no palette renders no file. Firefox keeps the colors it has.
+    try:
+        with open(THEME, encoding="utf-8") as file:
+            message = json.dumps(json.load(file)).encode()
+    except (OSError, ValueError):
+        return
+
+    sys.stdout.buffer.write(struct.pack("=I", len(message)) + message)
     sys.stdout.buffer.flush()
 
-# Paths
-runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(os.path.expanduser("~"), ".local", "run")
-sock_path = os.path.join(runtime_dir, "firefox-theme-switcher.sock")
-config_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-state_path = os.path.join(config_dir, "firefox-theme-switcher", "state.json")
 
-pathlib.Path(runtime_dir).mkdir(parents=True, exist_ok=True)
+def renamed_into(events):
+    """The names in a buffer of inotify_event structs."""
+    offset = 0
+    while offset < len(events):
+        length = struct.unpack_from("iIII", events, offset)[3]
+        offset += 16
+        yield events[offset : offset + length].rstrip(b"\0")
+        offset += length
 
-pending_client = None
-pending_client_time = None
 
-def cleanup(*_):
-    try:
-        if pending_client:
-            pending_client.close()
-        if os.path.exists(sock_path):
-            os.unlink(sock_path)
-    finally:
-        sys.exit(0)
+def main():
+    os.makedirs(CURRENT, exist_ok=True)
+    libc = ctypes.CDLL(None, use_errno=True)
+    watch = libc.inotify_init1(IN_NONBLOCK)
+    if watch < 0 or libc.inotify_add_watch(watch, os.fsencode(CURRENT), IN_MOVED_TO) < 0:
+        sys.exit(f"cannot watch {CURRENT}: {os.strerror(ctypes.get_errno())}")
 
-signal.signal(signal.SIGTERM, cleanup)
-signal.signal(signal.SIGINT, cleanup)
+    # Watching first, so a switch between the two is sent twice rather than missed.
+    send_theme()
 
-# Create UNIX socket
+    while True:
+        ready, _, _ = select.select([sys.stdin.fileno(), watch], [], [])
+
+        # The extension never writes. Its end closing means Firefox is gone.
+        if sys.stdin.fileno() in ready and not os.read(sys.stdin.fileno(), 4096):
+            return
+
+        if watch in ready and b"theme" in renamed_into(os.read(watch, 65536)):
+            send_theme()
+
+
 try:
-    if os.path.exists(sock_path):
-        os.unlink(sock_path)
-    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    srv.bind(sock_path)
-    os.chmod(sock_path, 0o600)
-    srv.listen(5)
-except Exception as e:
-    send_msg({"host_error": str(e)})
-    cleanup()
-
-# On startup: send state file content or "restore" command to the extension.
-# This replaces the old get_home/read_file/delete_file roundtrip protocol.
-try:
-    if os.path.exists(state_path):
-        with open(state_path, "r") as f:
-            state = json.loads(f.read())
-        os.unlink(state_path)
-        send_msg(state)
-    else:
-        send_msg({"cmd": "restore"})
-except Exception:
-    send_msg({"cmd": "restore"})
-
-# Main event loop
-while True:
-    # Clean up stale pending client after 5 seconds
-    if pending_client and pending_client_time and (time.time() - pending_client_time > 5):
-        try:
-            pending_client.close()
-        except Exception:
-            pass
-        pending_client = None
-        pending_client_time = None
-
-    timeout = 1.0 if pending_client else None
-    rlist, _, _ = select.select([STDIN_FD, srv], [], [], timeout)
-
-    if STDIN_FD in rlist:
-        msg = read_msg()
-        if msg is None:
-            cleanup()
-
-        # Forward extension response to the waiting socket client
-        if pending_client and ("ok" in msg or "error" in msg):
-            try:
-                pending_client.sendall((json.dumps(msg) + "\n").encode("utf-8"))
-            except Exception:
-                pass
-            finally:
-                try:
-                    pending_client.close()
-                except Exception:
-                    pass
-                pending_client = None
-                pending_client_time = None
-
-    if srv in rlist:
-        conn, _ = srv.accept()
-        try:
-            if pending_client:
-                conn.sendall(b'{"ok":false,"error":"busy"}\n')
-                conn.close()
-                continue
-
-            data = b""
-            while True:
-                chunk = conn.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-                if b"\n" in data:
-                    break
-            line = data.decode("utf-8").strip()
-
-            try:
-                payload = json.loads(line)
-            except Exception:
-                if line == "toggle":
-                    payload = {"cmd": "toggle"}
-                elif line in ("dark", "light"):
-                    payload = {"cmd": line}
-                else:
-                    payload = {"cmd": "applyThemeId", "themeId": line}
-
-            send_msg(payload)
-            pending_client = conn
-            pending_client_time = time.time()
-
-        except Exception as e:
-            try:
-                conn.sendall((json.dumps({"ok": False, "error": str(e)}) + "\n").encode("utf-8"))
-            except Exception:
-                pass
-            conn.close()
+    main()
+except (BrokenPipeError, KeyboardInterrupt):
+    pass

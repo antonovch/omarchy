@@ -278,7 +278,7 @@ grep -Fxq 'sudo:install -d -m 0755 -o root -g root /usr/lib/firefox/distribution
   fail "Firefox browser installer creates its distribution directory"
 grep -Fxq 'sudo:find /usr/lib/firefox/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +' "$setup_log" ||
   fail "Firefox browser installer drops non-root files from its distribution directory"
-# The policy is rendered with the theme-switcher extension's path filled in, so
+# The policy is rendered with the theme extension's path filled in, so
 # the root install copies a temporary file rather than the checked-in template.
 grep -Eq "^sudo:install -m 644 -o root -g root -T /[^ ]+ /usr/lib/firefox/distribution/policies.json$" "$setup_log" ||
   fail "Firefox browser installer copies policies.json without following a destination symlink"
@@ -288,8 +288,8 @@ grep -Fxq "sudo:install -m 0644 -o root -g root $ROOT/default/firefox/firefox.cf
   fail "Firefox browser installer installs firefox.cfg root-owned"
 grep -Fxq "sudo:install -m 0644 -o root -g root $ROOT/default/firefox/autoconfig.js /usr/lib/firefox/defaults/pref/autoconfig.js" "$setup_log" ||
   fail "Firefox browser installer installs autoconfig.js root-owned"
-grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
-  fail "Firefox browser installer applies the current theme"
+theme_host=$(jq -r .path "$test_home/.mozilla/native-messaging-hosts/com.local.theme_switcher.json")
+[[ -x $theme_host ]] || fail "Firefox browser installer registers a theme host Firefox can start" "$theme_host"
 [[ -e $installed_dir/firefox ]] || fail "Firefox browser installer marks firefox installed"
 pass "Firefox browser installer restores the complete Omarchy setup"
 
