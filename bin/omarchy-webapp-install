@@ -250,10 +250,14 @@ if [[ -n $MIME_TYPES ]]; then
 fi
 
 # Floating titlebars name the window after this entry rather than its page
-# title, and the dock finds the entry for its windows by it. A custom Exec,
-# such as HEY's mailto handler, still opens the web app at this URL.
+# title, and the dock finds the entry for its windows by it. Firefox's class
+# exists only once the site is registered, so an unregistered Firefox app gets
+# no StartupWMClass. A custom Exec still opens the web app at this URL.
 if [[ -n $APP_URL ]]; then
-  printf 'StartupWMClass=%s\n' "$(desktop_string_escape "$(omarchy-webapp-window-class "$APP_URL")")" >>"$DESKTOP_FILE"
+  window_class=$(omarchy-webapp-window-class "$APP_URL" "$APP_NAME")
+  if [[ -n $window_class ]]; then
+    printf 'StartupWMClass=%s\n' "$(desktop_string_escape "$window_class")" >>"$DESKTOP_FILE"
+  fi
 fi
 
 chmod +x "$DESKTOP_FILE"

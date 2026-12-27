@@ -95,17 +95,25 @@ function claimingEntryId(appId, entries) {
   return ""
 }
 
-// A web app's window is named after the address it opened at, and its launcher
-// names only the window the app starts at. One opened further into the app,
-// such as HEY's compose window from an email link or a Zoom meeting, is no
+// A Chromium web app's window is named after the address it opened at, and its
+// launcher names only the window the app starts at. One opened further into the
+// app, such as HEY's compose window from an email link or a Zoom meeting, is no
 // entry's class, so the entry whose own window is on the same host claims it.
+// firefoxpwa names every window of a site FFPWA-<site id>, the same string the
+// launcher's StartupWMClass carries, so that match is exact.
 // Entries are { id, startupClass }.
 function webAppEntryId(appId, entries) {
   var id = String(appId || "")
+  var list = entries || []
+  if (id.indexOf("FFPWA-") === 0) {
+    for (var k = 0; k < list.length; k++) {
+      if (String(list[k].startupClass || "") === id) return list[k].id
+    }
+    return ""
+  }
   var end = id.indexOf("__")
   if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
   var host = id.slice(0, end + 2)
-  var list = entries || []
   for (var i = 0; i < list.length; i++) {
     if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
   }

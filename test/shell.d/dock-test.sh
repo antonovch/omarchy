@@ -121,6 +121,13 @@ assertEqual(dock.webAppEntryId('chrome-app.zoom.us__wc_join_123-Default', webApp
 assertEqual(dock.webAppEntryId('chrome-hey.com__-Default', webAppEntries), '', 'dock leaves a web app on another host unclaimed')
 assertEqual(dock.webAppEntryId('google-chrome', webAppEntries), '', 'dock leaves a browser window to the browser')
 
+const firefoxWebApps = [
+  { id: 'WhatsApp', startupClass: 'FFPWA-01KJND671V8JMYEBE42N1Q5H97' },
+  { id: 'HEY', startupClass: 'FFPWA-01HEYAPP0000000000000000A' }
+]
+assertEqual(dock.webAppEntryId('FFPWA-01KJND671V8JMYEBE42N1Q5H97', firefoxWebApps), 'WhatsApp', 'dock gives a firefoxpwa window to the launcher with its site id')
+assertEqual(dock.webAppEntryId('FFPWA-01OTHER00000000000000000A', firefoxWebApps), '', 'dock leaves a firefoxpwa window with another site id unclaimed')
+
 assertDeepEqual(dock.iconCandidates('omarchy-agent', 'omarchy-agent'), ['omarchy-agent'], 'dock uses the claiming entry icon when it has one')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.terminal'), ['org.omarchy.terminal', 'terminal', 'omarchy'], 'dock tries the suffix then Omarchy icon for unclaimed org.omarchy windows')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.omarchy'), ['org.omarchy.omarchy', 'omarchy'], 'dock does not repeat omarchy when the suffix is omarchy')

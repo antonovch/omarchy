@@ -1,18 +1,65 @@
 #!/bin/bash
 
-# omarchy:summary=Print the window class Chromium gives a web app opened at a URL
-# omarchy:args=<url>
+# omarchy:summary=Print the window class a web app opened at a URL receives
+# omarchy:args=<url> [name]
 # omarchy:hidden=true
 
-# Chromium names an --app window after the URL's host and path, so a web app's
-# launcher can name its window in StartupWMClass, which titlebars use to show
-# the app's name rather than the page title.
+# firefoxpwa names the window FFPWA-<site id>. The id is assigned when the site
+# is registered, so it comes from `firefoxpwa profile list`, matched by name
+# and then by host the same way omarchy-launch-webapp finds a site. Chromium
+# still names an --app window after the URL. With Firefox and no registered
+# site there is nothing to print: a chrome-* class never matches that window.
 
 url=${1:-}
+name=${2:-}
 if [[ -z $url ]]; then
-  echo "Usage: omarchy-webapp-window-class <url>" >&2
+  echo "Usage: omarchy-webapp-window-class <url> [name]" >&2
   exit 1
 fi
+
+browser=$(omarchy-cmd-default-browser 2>/dev/null || true)
+case $browser in
+  firefox* | zen*) firefox=1 ;;
+  *) firefox=0 ;;
+esac
+
+if (( firefox )) && omarchy-cmd-present firefoxpwa; then
+  want_host=${url#*://}
+  want_host=${want_host%%/*}
+  want_host=${want_host%%\?*}
+  want_host=${want_host#www.}
+  want_host=${want_host,,}
+
+  by_name=""
+  by_host=""
+  while IFS= read -r line; do
+    [[ $line =~ ^-\ (.*):\ (https?://[^[:space:]]+)\ \(([0-9A-Z]{26})\)$ ]] || continue
+    site_name=${BASH_REMATCH[1]}
+    site_id=${BASH_REMATCH[3]}
+    site_host=${BASH_REMATCH[2]#*://}
+    site_host=${site_host%%/*}
+    site_host=${site_host%%\?*}
+    site_host=${site_host#www.}
+    site_host=${site_host,,}
+
+    if [[ -n $name && ${site_name,,} == "${name,,}" ]]; then
+      [[ -z $by_name ]] && by_name=$site_id
+    elif [[ $site_host == "$want_host" ]]; then
+      [[ -z $by_host ]] && by_host=$site_id
+    fi
+  done < <(firefoxpwa profile list 2>/dev/null)
+
+  site_id=${by_name:-$by_host}
+  if [[ -n $site_id ]]; then
+    printf 'FFPWA-%s\n' "$site_id"
+  fi
+  exit 0
+fi
+
+case $browser in
+  chromium* | google-chrome* | brave* | microsoft-edge* | opera* | vivaldi* | helium*) ;;
+  *) exit 0 ;;
+esac
 
 address=${url#*://}
 address=${address%%[?#]*}

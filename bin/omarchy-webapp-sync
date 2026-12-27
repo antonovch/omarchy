@@ -60,4 +60,8 @@ done
 # way (the browser extension, firefoxpwa itself) are not covered by register.
 omarchy-webapp-prefs --quiet
 
+# Launchers copied from the shipped files have no site id. Fill their window
+# classes now that registration has had a chance to assign one.
+omarchy-webapp-classes
+
 say "Web apps: $registered newly registered, $present already present, $tabs opening as tabs"

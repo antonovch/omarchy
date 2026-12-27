@@ -73,8 +73,9 @@ Item {
     var out = []
     for (var i = 0; i < values.length; i++) {
       var entry = values[i]
-      if (String(entry.startupClass || "").indexOf("chrome-") === 0)
-        out.push({ id: entry.id, startupClass: entry.startupClass })
+      var startupClass = String(entry.startupClass || "")
+      if (startupClass.indexOf("chrome-") === 0 || startupClass.indexOf("FFPWA-") === 0)
+        out.push({ id: entry.id, startupClass: startupClass })
     }
     return out
   }

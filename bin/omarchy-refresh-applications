@@ -17,4 +17,8 @@ if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
+# The copy above replaces any class written into the user file. Firefox site
+# ids are per machine, so the shipped file cannot carry one; write it back.
+omarchy-webapp-classes
+
 update-desktop-database ~/.local/share/applications

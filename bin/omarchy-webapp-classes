@@ -1,0 +1,95 @@
+#!/bin/bash
+
+# omarchy:summary=Set web app launcher window classes from the browser that opens them
+# omarchy:hidden=true
+
+# Shipped .desktop files cannot carry a firefoxpwa class: the site id is
+# assigned on this machine at install time. omarchy-refresh-applications copies
+# the shipped file over ~/.local/share/applications, so the class is written
+# here, afterwards, from `firefoxpwa profile list`. A chrome-* class left on a
+# Firefox launcher is removed; it matches no Firefox window.
+
+set -euo pipefail
+
+desktop_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+[[ -d $desktop_dir ]] || exit 0
+
+firefox=0
+case $(omarchy-cmd-default-browser 2>/dev/null || true) in
+  firefox* | zen*) firefox=1 ;;
+esac
+
+# url and name, one per line. Handlers launch omarchy-launch-webapp at a fixed
+# home URL, so they take the same class as a launcher for that URL.
+webapp_target() {
+  local exec_line=$1 fallback_name=$2 rest url app_name
+
+  case $exec_line in
+    omarchy-webapp-handler-zoom*)
+      printf '%s\n%s\n' "https://app.zoom.us/wc/home" "${fallback_name:-Zoom}"
+      return 0
+      ;;
+    omarchy-webapp-handler-hey*)
+      printf '%s\n%s\n' "https://app.hey.com" "${fallback_name:-HEY}"
+      return 0
+      ;;
+    omarchy-launch-webapp\ *)
+      rest=${exec_line#omarchy-launch-webapp }
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+
+  if [[ $rest =~ ^\"([^\"]+)\"([[:space:]]+\"([^\"]*)\")? ]]; then
+    url=${BASH_REMATCH[1]}
+    app_name=${BASH_REMATCH[3]:-}
+  elif [[ $rest =~ ^([^[:space:]]+)([[:space:]]+\"([^\"]*)\")? ]]; then
+    url=${BASH_REMATCH[1]}
+    app_name=${BASH_REMATCH[3]:-}
+  else
+    return 1
+  fi
+  [[ -n $app_name ]] || app_name=$fallback_name
+  printf '%s\n%s\n' "$url" "$app_name"
+}
+
+apply_class() {
+  local file=$1 class=$2 current
+  current=$(sed -n 's/^StartupWMClass=//p' "$file" | head -1)
+  if [[ -n $class ]]; then
+    [[ $current == "$class" ]] && return 1
+    if [[ -z $current ]]; then
+      printf 'StartupWMClass=%s\n' "$class" >>"$file"
+      return 0
+    fi
+    if [[ $current == chrome-* || $current == FFPWA-* ]]; then
+      sed -i "s/^StartupWMClass=.*/StartupWMClass=$class/" "$file"
+      return 0
+    fi
+    return 1
+  fi
+  if (( firefox )) && [[ $current == chrome-* ]]; then
+    sed -i '/^StartupWMClass=chrome-/d' "$file"
+    return 0
+  fi
+  return 1
+}
+
+changed=0
+shopt -s nullglob
+for desktop in "$desktop_dir"/*.desktop; do
+  exec_line=$(sed -n 's/^Exec=//p' "$desktop" | head -1)
+  entry_name=$(sed -n 's/^Name=//p' "$desktop" | head -1)
+  fields=$(webapp_target "$exec_line" "$entry_name") || continue
+  url=${fields%%$'\n'*}
+  app_name=${fields#*$'\n'}
+  class=$(omarchy-webapp-window-class "$url" "$app_name")
+  if apply_class "$desktop" "$class"; then
+    changed=$((changed + 1))
+  fi
+done
+
+if (( changed )); then
+  update-desktop-database "$desktop_dir"
+fi

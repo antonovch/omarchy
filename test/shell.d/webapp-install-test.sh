@@ -9,9 +9,41 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 home="$tmpdir/home"
 mkdir -p "$home/.local/share/applications"
+stubs="$tmpdir/stubs"
+list="$tmpdir/profile-list"
+mkdir -p "$stubs"
+: >"$list"
+
+# firefoxpwa's site id is assigned at install, so the test supplies one instead
+# of registering example.com in the real profile.
+cat >"$stubs/firefoxpwa" <<'FIREFOXPWA'
+#!/bin/bash
+case "$1 $2" in
+"profile list") cat "$FFPWA_LIST" ;;
+"site install")
+  name=""
+  prev=""
+  for arg in "$@"; do
+    [[ $prev == "--name" ]] && name=$arg
+    prev=$arg
+  done
+  printf -- '- %s: https://example.com/ (01EXAMPLEAPP0000000000000A)\n' "$name" >>"$FFPWA_LIST"
+  printf 'ID: 01EXAMPLEPROFILE000000000A\n' >>"$FFPWA_LIST"
+  ;;
+esac
+FIREFOXPWA
+cat >"$stubs/omarchy-webapp-manifest" <<'MANIFEST'
+#!/bin/bash
+printf '%s\n' "https://example.com/manifest.json"
+MANIFEST
+cat >"$stubs/omarchy-cmd-default-browser" <<'BROWSER'
+#!/bin/bash
+printf '%s\n' "firefox.desktop"
+BROWSER
+chmod +x "$stubs/firefoxpwa" "$stubs/omarchy-webapp-manifest" "$stubs/omarchy-cmd-default-browser"
 
 install_webapp() {
-  HOME="$home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-install" "$@"
+  HOME="$home" FFPWA_LIST="$list" OMARCHY_PATH="$ROOT" PATH="$stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-install" "$@"
 }
 
 desktop_for() {
@@ -31,19 +63,46 @@ grep -Fxq 'Exec=omarchy-launch-webapp "https://example.com" "Example"' "$desktop
   fail "webapp install launches the https URL" "$(cat "$desktop")"
 pass "webapp install writes an https desktop entry"
 
-grep -Fxq 'StartupWMClass=chrome-example.com__-Default' "$desktop" ||
-  fail "webapp install names the window Chromium opens" "$(cat "$desktop")"
-pass "webapp install names the window Chromium opens, so titlebars can show the app's name"
+grep -Fxq 'StartupWMClass=FFPWA-01EXAMPLEAPP0000000000000A' "$desktop" ||
+  fail "webapp install names the firefoxpwa window" "$(cat "$desktop")"
+pass "webapp install names the firefoxpwa window, so titlebars can show the app's name"
 
+classes="$tmpdir/classes"
+cat >"$classes" <<'LIST'
+- WhatsApp: https://web.whatsapp.com/ (01WHATSAPP000000000000000A)
+- Google Maps: https://maps.google.com/ (01GOOGLEMAPS0000000000000A)
+- Discord: https://discord.com/channels/@me (01DISCORDAPP0000000000000A)
+LIST
+window_class() {
+  FFPWA_LIST="$classes" OMARCHY_PATH="$ROOT" PATH="$stubs:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-webapp-window-class" "$@"
+}
 for case in \
-  "https://web.whatsapp.com/|chrome-web.whatsapp.com__-Default" \
-  "https://maps.google.com|chrome-maps.google.com__-Default" \
-  "https://discord.com/channels/@me|chrome-discord.com__channels_@me-Default" \
-  "https://Example.com:8443/a/b?x=1#y|chrome-example.com__a_b-Default"; do
-  [[ $("$ROOT/bin/omarchy-webapp-window-class" "${case%%|*}") == "${case#*|}" ]] ||
-    fail "the window class of ${case%%|*} is ${case#*|}" "$("$ROOT/bin/omarchy-webapp-window-class" "${case%%|*}")"
+  "https://web.whatsapp.com/|FFPWA-01WHATSAPP000000000000000A" \
+  "https://maps.google.com|FFPWA-01GOOGLEMAPS0000000000000A" \
+  "https://discord.com/channels/@me|FFPWA-01DISCORDAPP0000000000000A"; do
+  [[ $(window_class "${case%%|*}") == "${case#*|}" ]] ||
+    fail "the window class of ${case%%|*} is ${case#*|}" "$(window_class "${case%%|*}")"
 done
-pass "web app window classes follow Chromium's host and path naming"
+[[ -z $(window_class "https://example.com:8443/a/b?x=1#y") ]] ||
+  fail "an unregistered Firefox app has no window class" "$(window_class "https://example.com:8443/a/b?x=1#y")"
+pass "web app window classes follow the firefoxpwa site id"
+
+chrome_bin="$tmpdir/chrome-bin"
+mkdir -p "$chrome_bin"
+cat >"$chrome_bin/omarchy-cmd-default-browser" <<'BROWSER'
+#!/bin/bash
+printf '%s\n' "chromium.desktop"
+BROWSER
+cat >"$chrome_bin/firefoxpwa" <<'FIREFOXPWA'
+#!/bin/bash
+exit 0
+FIREFOXPWA
+chmod +x "$chrome_bin/omarchy-cmd-default-browser" "$chrome_bin/firefoxpwa"
+[[ $(PATH="$chrome_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-window-class" "https://Example.com:8443/a/b?x=1#y") == "chrome-example.com__a_b-Default" ]] ||
+  fail "Chromium window classes still follow the host and path" \
+    "$(PATH="$chrome_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-window-class" "https://Example.com:8443/a/b?x=1#y")"
+pass "Chromium window classes still follow the host and path"
 
 if install_webapp "Plain" "example.org/app" "webapp" >"$tmpdir/out" 2>"$tmpdir/err"; then
   :
@@ -61,9 +120,22 @@ else
 fi
 grep -Fxq 'Exec=omarchy-launch-webapp https://localhost:47990 --ignore-certificate-errors' "$(desktop_for Local)" ||
   fail "webapp install writes the custom exec" "$(cat "$(desktop_for Local)")"
-grep -Fxq 'StartupWMClass=chrome-localhost__-Default' "$(desktop_for Local)" ||
-  fail "a custom exec still names its window after the URL it opens" "$(cat "$(desktop_for Local)")"
+! grep -q '^StartupWMClass=chrome-' "$(desktop_for Local)" ||
+  fail "a custom exec does not keep a Chromium window class" "$(cat "$(desktop_for Local)")"
 pass "webapp install keeps a custom https exec"
+
+# Refresh copies the shipped launcher, which has no site id, over the user file.
+# The class is written back from firefoxpwa, including over a chrome-* class an
+# older launcher still has.
+cp "$ROOT/applications/WhatsApp.desktop" "$(desktop_for WhatsApp)"
+printf '\nStartupWMClass=chrome-web.whatsapp.com__-Default\n' >>"$(desktop_for WhatsApp)"
+FFPWA_LIST="$classes" HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stubs:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-webapp-classes"
+grep -Fxq 'StartupWMClass=FFPWA-01WHATSAPP000000000000000A' "$(desktop_for WhatsApp)" ||
+  fail "webapp classes replace a Chromium class with the firefoxpwa site id" "$(cat "$(desktop_for WhatsApp)")"
+! grep -q 'chrome-' "$(desktop_for WhatsApp)" ||
+  fail "webapp classes leave no Chromium class behind" "$(cat "$(desktop_for WhatsApp)")"
+pass "webapp classes name an existing launcher after its firefoxpwa site"
 
 for url in "javascript:alert(1)" "file:///etc/passwd" "data:text/html,hi" "ftp://example.com" "ext://x"; do
   if install_webapp "Bad" "$url" "webapp" >"$tmpdir/out" 2>"$tmpdir/err"; then
