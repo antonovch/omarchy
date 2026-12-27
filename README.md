@@ -123,6 +123,12 @@ Pre-4.0 machine: run upstream's `bin/omarchy-upgrade-to-quattro` instead of step
 
 Firefox and its web apps take their colors from the current theme's `colors.toml`, so any theme works. [`default/firefox/theme-switcher/`](default/firefox/theme-switcher/README.md) covers how, and how to get a changed extension signed.
 
+### Removed packages
+
+`migrations/1798369401.sh` removes the stock packages this fork has no use for: Chrome, Chromium, LibreOffice, Superwhisper, `omarchy-local-ai`, `pi-coding-agent`, `playwright-cli`, and the Chinese, Japanese and Korean input engines. It runs once per machine, so anything installed again stays. Chrome and Chromium are under Install > Browser, LibreOffice is under Install, Superwhisper is under Setup > Defaults > Dictation, `omarchy setup input` brings an input engine back, and Install > Package has the rest.
+
+`omarchy reinstall pkgs` installs Omarchy's whole default list, these included.
+
 ### Boot splash scale
 
 4.6's boot splash draws the drive-unlock prompt at scale 2 on a Retina panel, with no setting for it. `omarchy.splash.scale=N` pins it (`default/splash/session`; the startup cover follows). The initramfs copies `session` from `/usr/share/omarchy/default/splash/`, which the dev link cannot shadow and every `omarchy-settings` upgrade overwrites, so a post-update hook puts the checkout's copy back while the pin is set.

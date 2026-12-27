@@ -768,6 +768,9 @@
   "install.aur": {
     "label": "AUR"
   },
+  "install.libreoffice": {
+    "label": "LibreOffice"
+  },
   "install.preinstalls": {
     "label": "Preinstalls"
   },
