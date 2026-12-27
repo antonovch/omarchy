@@ -70,9 +70,11 @@ ZSH_THEME="half-life"
 # Custom plugins may be added to $ZSH_CUSTOM/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 # Add wisely, as too many plugins slow down shell startup.
-plugins=(z zsh-autosuggestions git kubectl docker helm golang brew aws brew)
+plugins=(z git kubectl docker helm golang brew aws brew)
 
 source $ZSH/oh-my-zsh.sh
+
+[[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
 
 # All the default Omarchy aliases and functions
 # (don't mess with these directly, just overwrite them here!)

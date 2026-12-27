@@ -20,12 +20,7 @@ if [[ ! -d $HOME/.oh-my-zsh ]]; then
   fi
 fi
 
-ZSH_CUSTOM=${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}
-if [[ ! -d $ZSH_CUSTOM/plugins/zsh-autosuggestions ]]; then
-  git clone --depth 1 https://github.com/zsh-users/zsh-autosuggestions \
-    "$ZSH_CUSTOM/plugins/zsh-autosuggestions" 2>/dev/null ||
-    echo "Warning: could not install zsh-autosuggestions."
-fi
+omarchy-pkg-add zsh-autosuggestions || echo "Warning: could not install zsh-autosuggestions."
 
 # Don't clobber a ~/.zshrc that has already been edited on this machine.
 if [[ ! -f $HOME/.zshrc ]]; then
