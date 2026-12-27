@@ -2,7 +2,7 @@
   "colors": {
     "frame": "{{ background }}",
     "frame_inactive": "{{ background }}",
-    "tab_background_text": "{{ mix foreground background 25% }}",
+    "tab_background_text": "{{ mix foreground background 15% }}",
     "tab_selected": "{{ mix background foreground 12% }}",
     "tab_text": "{{ foreground }}",
     "tab_line": "{{ accent }}",
