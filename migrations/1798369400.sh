@@ -1,6 +1,7 @@
 echo "Color Firefox and its web apps from the Omarchy theme instead of store themes"
 
 omarchy-install-browser firefox
+omarchy-webapp-prefs --quiet
 
 # Renders firefox.json into the current theme, which was built before there was one.
 omarchy-theme-refresh

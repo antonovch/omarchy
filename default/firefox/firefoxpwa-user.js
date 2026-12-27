@@ -9,3 +9,6 @@ user_pref("firefoxpwa.openOutOfScopeInDefaultBrowser", true);
 // browser's, so a login finished in the browser never reaches the app.
 // Comma-separated host patterns; no spaces.
 user_pref("firefoxpwa.allowedDomains", "accounts.google.com,accounts.youtube.com,workspace.google.com,calendar.google.com,login.microsoftonline.com,login.live.com,appleid.apple.com");
+
+// Don't ask to save passwords, as in the browser (default/firefox/firefox.cfg).
+user_pref("signon.storeSignons", false);
