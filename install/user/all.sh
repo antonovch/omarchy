@@ -6,6 +6,7 @@ run_logged "$OMARCHY_INSTALL/user/region.sh"
 run_logged "$OMARCHY_INSTALL/user/input-method.sh"
 run_logged "$OMARCHY_INSTALL/user/keepmenu.sh"
 run_logged "$OMARCHY_INSTALL/user/firefox.sh"
+run_logged "$OMARCHY_INSTALL/user/setup-network.sh"
 run_logged "$OMARCHY_INSTALL/user/zsh.sh"
 run_logged "$OMARCHY_INSTALL/user/mise-work.sh"
 

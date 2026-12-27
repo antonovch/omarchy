@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Install the root-owned wired-sharing command and its sudoers rule
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# etc/sudoers.d/omarchy-setup-network names /usr/bin/omarchy-setup-network.
+# A dev link does not shadow /usr/bin or /etc, and the checkout bin is
+# user-writable, so the passwordless rule must not name a path inside it.
+# This copies both files into place, owned by root, and replaces a symlink.
+
+set -euo pipefail
+
+src="$OMARCHY_PATH/bin/omarchy-setup-network"
+sudoers_src="$OMARCHY_PATH/etc/sudoers.d/omarchy-setup-network"
+dest=/usr/bin/omarchy-setup-network
+sudoers_dest=/etc/sudoers.d/omarchy-setup-network
+
+[[ -f $src && -f $sudoers_src ]] || exit 1
+
+if [[ ! -L $dest && ! -L $sudoers_dest && -f $dest && -f $sudoers_dest ]] &&
+  cmp -s "$src" "$dest" && cmp -s "$sudoers_src" "$sudoers_dest"; then
+  exit 0
+fi
+
+if command -v visudo >/dev/null; then
+  visudo -cf "$sudoers_src" >/dev/null
+fi
+
+run_as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# install follows a symlink and would write the checkout file as root.
+run_as_root rm -f "$dest" "$sudoers_dest"
+run_as_root install -m 755 -o root -g root "$src" "$dest"
+run_as_root install -m 440 -o root -g root "$sudoers_src" "$sudoers_dest"

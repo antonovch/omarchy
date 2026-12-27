@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# The sudoers rule names /usr/bin/omarchy-setup-network. A dev link cannot put
+# the checkout's script there, so refresh the root-owned copy after an update.
+# No-op when the installed files already match.
+
+omarchy-refresh-setup-network

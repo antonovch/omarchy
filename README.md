@@ -101,7 +101,8 @@ Branch: `quattro-v4.5.0` (the only one; upstream releases are merged into it).
    for f in hypr/bindings.lua hypr/hyprland.lua hypr/input.lua hypr/looknfeel.lua \
             hypr/workspaces.lua keepmenu/config.ini btop/btop.conf \
             udiskie/config.yml Code/User/keybindings.json \
-            omarchy/extensions/omarchy-menu.jsonc; do
+            omarchy/extensions/omarchy-menu.jsonc \
+            omarchy/hooks/post-update.d/refresh-setup-network; do
      omarchy-refresh-config "$f"
    done
    ```
@@ -130,6 +131,8 @@ Firefox and its web apps take their colors from the current theme's `colors.toml
 `omarchy reinstall pkgs` installs Omarchy's whole default list, these included.
 
 ### Wired sharing
+
+Setup > Network > Wired runs `omarchy-setup-network`. Its sudoers rule names `/usr/bin/omarchy-setup-network` and nothing in the checkout: that directory is writable by the user, so a passwordless rule must not run a script from it. `omarchy-refresh-setup-network` copies the script and the sudoers drop-in into place, owned by root. A migration does that once, and `config/omarchy/hooks/post-update.d/refresh-setup-network` does it again after each update.
 
 Shared mode forwards the cable out the interface `ip route get 1.1.1.1` names. Split-tunnel Tailscale still leaves via the real uplink. A full tunnel or exit node would make that lookup `tailscale0` and put the cable onto the tailnet, so tunnel, Docker and libvirt interfaces are skipped and the forward rule stays closed.
 
