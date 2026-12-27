@@ -33,7 +33,7 @@
   // rows rather than one toggle, mirroring how setup.network.dns does it, so
   // the current mode shows without opening anything. Hidden on machines with
   // no wired port, since the command exits non-zero there.
-  "setup.network.wired": {"icon":"󰈀","label":"Wired","when":"omarchy-network-shared >/dev/null 2>&1"},
-  "setup.network.wired.wan": {"icon":"󰛳","label":"WAN (DHCP client)","checked":"[[ \"$(omarchy-network-shared)\" == \"wan\" ]]","action":"omarchy-network-shared wan"},
-  "setup.network.wired.shared": {"icon":"󰩟","label":"Shared (DHCP + NAT)","checked":"[[ \"$(omarchy-network-shared)\" == \"shared\" ]]","action":"omarchy-network-shared shared"},
+  "setup.network.wired": {"icon":"󰈀","label":"Wired","when":"omarchy-setup-network >/dev/null 2>&1"},
+  "setup.network.wired.wan": {"icon":"󰛳","label":"WAN (DHCP client)","checked":"[[ \"$(omarchy-setup-network)\" == \"wan\" ]]","action":"omarchy-setup-network wan"},
+  "setup.network.wired.shared": {"icon":"󰩟","label":"Shared (DHCP + NAT)","checked":"[[ \"$(omarchy-setup-network)\" == \"shared\" ]]","action":"omarchy-setup-network shared"},
 }

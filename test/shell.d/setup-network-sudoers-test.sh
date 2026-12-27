@@ -4,9 +4,9 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
-net_shared="$ROOT/bin/omarchy-network-shared"
-sudoers_file="$ROOT/etc/sudoers.d/omarchy-network-shared"
-rule='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-network-shared shared, /usr/bin/omarchy-network-shared wan'
+net_shared="$ROOT/bin/omarchy-setup-network"
+sudoers_file="$ROOT/etc/sudoers.d/omarchy-setup-network"
+rule='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-setup-network shared, /usr/bin/omarchy-setup-network wan'
 
 # Exactly one rule, matched whole. A second line -- or the same command with its
 # arguments dropped, which sudoers reads as "any arguments" -- would widen the
@@ -19,14 +19,14 @@ if command -v visudo >/dev/null; then
   visudo -cf "$sudoers_file" >/dev/null || fail "network-shared sudoers rule parses"
 fi
 
-grep -Fx 'PACKAGED_PATH=/usr/bin/omarchy-network-shared' "$net_shared" >/dev/null ||
-  fail "omarchy-network-shared elevates the path the sudoers rule names"
+grep -Fx 'PACKAGED_PATH=/usr/bin/omarchy-setup-network' "$net_shared" >/dev/null ||
+  fail "omarchy-setup-network elevates the path the sudoers rule names"
 
 # `sudo -l` on its own answers whether a command is permitted, not whether it
 # is passwordless, and Omarchy ships a blanket %wheel rule that permits
 # everything. Only the long listing prints the matched entry's tags.
 grep -E 'sudo -n -l -l' "$net_shared" >/dev/null ||
-  fail "omarchy-network-shared reads the grant from the long sudo listing"
+  fail "omarchy-setup-network reads the grant from the long sudo listing"
 
 pass "network-shared sudoers rule is scoped to the shared/wan modes"
 
@@ -38,13 +38,13 @@ pass "network-shared sudoers rule is scoped to the shared/wan modes"
 # phase keeps the caller's PATH, which is why the pin is gated on EUID rather
 # than set unconditionally.
 grep -Eq '^\s*export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin' "$net_shared" ||
-  fail "omarchy-network-shared pins PATH to trusted system directories when it holds root"
+  fail "omarchy-setup-network pins PATH to trusted system directories when it holds root"
 # require_root carries its own `(( EUID == 0 ))`, so matching that text alone
 # would pass with the pin deleted. Anchor on the unindented guard and require the
 # pin to be the line it opens.
 gated=$(grep -A1 -E '^if \(\( EUID == 0 \)\); then$' "$net_shared" || true)
 [[ $gated == *"export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin"* ]] ||
-  fail "omarchy-network-shared gates the trusted-PATH pin on holding root"
+  fail "omarchy-setup-network gates the trusted-PATH pin on holding root"
 
 # The no-argument path only reads the current mode, so exercise the privileged
 # phase directly when the suite is root and as namespaced root otherwise. This
@@ -72,10 +72,10 @@ SH
   PATH="$poison_dir:$PATH" "${root_runner[@]}" bash "$net_shared" </dev/null >/dev/null 2>&1 || true
   if [[ -e $poison_ran ]]; then
     rm -rf "$poison_dir"
-    fail "root omarchy-network-shared resolved a bare helper from the front of PATH instead of a trusted system path"
+    fail "root omarchy-setup-network resolved a bare helper from the front of PATH instead of a trusted system path"
   fi
   rm -rf "$poison_dir"
-  pass "root omarchy-network-shared resolves system helpers from a trusted PATH, not the invocation PATH"
+  pass "root omarchy-setup-network resolves system helpers from a trusted PATH, not the invocation PATH"
 else
   pass "no unprivileged user namespace; skipping the root trusted-PATH probe"
 fi
@@ -121,7 +121,7 @@ SH
 chmod +x "$stub_bin/pkexec"
 
 # The sudo stub plays both parts: it answers the passwordless probe from
-# STUB_GRANTED, the modes etc/sudoers.d/omarchy-network-shared covers on this
+# STUB_GRANTED, the modes etc/sudoers.d/omarchy-setup-network covers on this
 # machine, and logs the elevation otherwise. STUB_GRANTED empty stands for an
 # install whose omarchy-settings predates the file.
 cat >"$stub_bin/sudo" <<'SH'
@@ -148,27 +148,27 @@ elevation_for() {
 }
 
 # This command shipped nowhere before the quattro branch, so a dev checkout
-# regularly runs ahead of the installed package: /usr/bin/omarchy-network-shared
+# regularly runs ahead of the installed package: /usr/bin/omarchy-setup-network
 # does not exist until an Omarchy update carries it there, and the sudoers
 # grant can't match a path with nothing at it either. require_root elevates
 # whatever copy is actually running in that case, so the expected target
 # tracks the same host check the script itself makes.
-expected_target=/usr/bin/omarchy-network-shared
+expected_target=/usr/bin/omarchy-setup-network
 [[ -x $expected_target ]] || expected_target=$(realpath -- "$net_shared")
 
 for target in shared wan; do
   elevation=$(elevation_for "$target")
   [[ $elevation == "sudo $expected_target $target" ]] ||
-    fail "omarchy-network-shared takes the passwordless sudo grant for $target without a terminal" "got: $elevation"
+    fail "omarchy-setup-network takes the passwordless sudo grant for $target without a terminal" "got: $elevation"
 done
 
-pass "omarchy-network-shared elevates shared/wan through sudo, not polkit"
+pass "omarchy-setup-network elevates shared/wan through sudo, not polkit"
 
 # A dev-linked checkout elevates the packaged path like everyone else, rather
 # than handing sudo a path no rule can name and losing the grant.
 dev_linked=$(OMARCHY_PATH="$test_tmp/checkout" elevation_for shared)
 [[ $dev_linked == "sudo $expected_target shared" ]] ||
-  fail "omarchy-network-shared elevates the system install wherever OMARCHY_PATH points" "got: $dev_linked"
+  fail "omarchy-setup-network elevates the system install wherever OMARCHY_PATH points" "got: $dev_linked"
 
 # The grant is what makes sudo passwordless, so its absence -- an install still
 # on an older omarchy-settings -- has to route to polkit. Betting on sudo here
@@ -176,19 +176,19 @@ dev_linked=$(OMARCHY_PATH="$test_tmp/checkout" elevation_for shared)
 # terminal to show.
 ungranted=$(STUB_GRANTED="" elevation_for shared)
 [[ $ungranted == "pkexec $expected_target shared" ]] ||
-  fail "omarchy-network-shared falls back to polkit where the sudoers grant is not installed" "got: $ungranted"
+  fail "omarchy-setup-network falls back to polkit where the sudoers grant is not installed" "got: $ungranted"
 
-pass "omarchy-network-shared falls back to polkit wherever the grant does not reach"
+pass "omarchy-setup-network falls back to polkit wherever the grant does not reach"
 
 # The fallback itself: with the packaged path unavailable, sudo/pkexec must
 # never be handed a target neither can find -- that is exactly the bug this
-# test guards against (reported live as "sudo: /usr/bin/omarchy-network-shared:
+# test guards against (reported live as "sudo: /usr/bin/omarchy-setup-network:
 # command not found").
-if [[ $expected_target == /usr/bin/omarchy-network-shared ]]; then
-  pass "packaged /usr/bin/omarchy-network-shared exists on this machine; skipping the missing-package fallback probe"
+if [[ $expected_target == /usr/bin/omarchy-setup-network ]]; then
+  pass "packaged /usr/bin/omarchy-setup-network exists on this machine; skipping the missing-package fallback probe"
 else
   fallback=$(elevation_for shared)
   [[ $fallback == "sudo $expected_target shared" ]] ||
-    fail "omarchy-network-shared elevates its own resolved path when the packaged copy is not installed" "got: $fallback"
-  pass "omarchy-network-shared falls back to its own path when /usr/bin/omarchy-network-shared is not installed"
+    fail "omarchy-setup-network elevates its own resolved path when the packaged copy is not installed" "got: $fallback"
+  pass "omarchy-setup-network falls back to its own path when /usr/bin/omarchy-setup-network is not installed"
 fi

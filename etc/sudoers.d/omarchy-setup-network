@@ -3,4 +3,4 @@
 # after.rules otherwise swallows silently. The device is resolved inside the
 # script from whatever is actually plugged in, never taken as an argument, so
 # nothing wider than the two valid modes is ever granted.
-%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-network-shared shared, /usr/bin/omarchy-network-shared wan
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-setup-network shared, /usr/bin/omarchy-setup-network wan

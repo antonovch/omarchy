@@ -1,9 +1,11 @@
 #!/bin/bash
 
-# omarchy:summary=Show or set whether wired Ethernet is a WAN client or shares this machine's connection
-# omarchy:group=network
+# omarchy:summary=Show or set whether wired Ethernet is a client or shares this machine's connection
 # omarchy:args=[wan|shared|toggle]
-# omarchy:examples=omarchy network shared | omarchy network shared shared | omarchy network shared toggle
+# omarchy:subcommand=wan — Use the cable as a normal DHCP client
+# omarchy:subcommand=shared — Share this machine's connection on the cable
+# omarchy:subcommand=toggle — Switch between a DHCP client and sharing
+# omarchy:examples=omarchy setup network | omarchy setup network shared | omarchy setup network wan
 
 set -euo pipefail
 
@@ -30,10 +32,10 @@ fi
 
 SHARED_ADDRESS="10.42.0.1/24"
 
-# The path etc/sudoers.d/omarchy-network-shared names. The privileged half
+# The path etc/sudoers.d/omarchy-setup-network names. The privileged half
 # always runs from there rather than from whichever copy was invoked, so the
 # rule matches even where $OMARCHY_PATH points at a dev-linked checkout.
-PACKAGED_PATH=/usr/bin/omarchy-network-shared
+PACKAGED_PATH=/usr/bin/omarchy-setup-network
 
 wired_device() {
   nmcli -t -f DEVICE,TYPE device status 2>/dev/null |
@@ -74,7 +76,7 @@ current_mode() {
 # True when sudo would run this exact command without stopping for a password.
 # `sudo -l` on its own reports whether a command is permitted, which the blanket
 # %wheel rule answers yes to for everything; the long listing prints the matched
-# entry's tags, so !authenticate is the grant in etc/sudoers.d/omarchy-network-shared
+# entry's tags, so !authenticate is the grant in etc/sudoers.d/omarchy-setup-network
 # and nothing else. Listing runs nothing and, under -n, prompts for nothing, so a
 # machine whose omarchy-settings predates that file falls through to polkit
 # instead of dying on a password prompt it has no terminal to show.
@@ -132,14 +134,14 @@ uplink_device() {
 # secured EUID 0, so ufw itself needs no sudo of its own.
 open_sharing_firewall() {
   omarchy-cmd-present ufw || return 0
-  ufw allow in on "$device" to any port 67 proto udp comment "omarchy-network-shared" >/dev/null
-  ufw allow in on "$device" to any port 53 proto udp comment "omarchy-network-shared" >/dev/null
-  ufw allow in on "$device" to any port 53 proto tcp comment "omarchy-network-shared" >/dev/null
+  ufw allow in on "$device" to any port 67 proto udp comment "omarchy-setup-network" >/dev/null
+  ufw allow in on "$device" to any port 53 proto udp comment "omarchy-setup-network" >/dev/null
+  ufw allow in on "$device" to any port 53 proto tcp comment "omarchy-setup-network" >/dev/null
 
   local uplink
   uplink=$(uplink_device)
   if [[ -n $uplink && $uplink != "$device" ]]; then
-    ufw route allow in on "$device" out on "$uplink" comment "omarchy-network-shared" >/dev/null
+    ufw route allow in on "$device" out on "$uplink" comment "omarchy-setup-network" >/dev/null
   fi
   ufw reload >/dev/null
 }
@@ -208,7 +210,7 @@ case $mode in
     echo "Wired ($device): WAN mode (DHCP client)"
     ;;
   *)
-    echo "Usage: omarchy network shared [wan|shared|toggle]" >&2
+    echo "Usage: omarchy setup network [wan|shared|toggle]" >&2
     exit 1
     ;;
 esac
