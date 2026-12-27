@@ -53,6 +53,8 @@ user_js() {
 template="$ROOT/default/firefox/firefoxpwa-user.js"
 grep -q '^user_pref("firefoxpwa.openOutOfScopeInDefaultBrowser", true);$' "$template" ||
   fail "template turns on opening out-of-scope links in the default browser"
+grep -q '^user_pref("dom.security.https_only_mode", true);$' "$template" ||
+  fail "template turns on HTTPS-Only, which web apps do not inherit from firefox.cfg"
 domains=$(sed -n 's/^user_pref("firefoxpwa.allowedDomains", "\(.*\)");$/\1/p' "$template")
 [[ -n $domains ]] || fail "template lists the sign-in domains that stay in the app"
 [[ $domains != *[[:space:]]* ]] || fail "allowed domains are comma-separated with no spaces" "$domains"

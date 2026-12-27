@@ -12,3 +12,9 @@ user_pref("firefoxpwa.allowedDomains", "accounts.google.com,accounts.youtube.com
 
 // Don't ask to save passwords, as in the browser (default/firefox/firefox.cfg).
 user_pref("signon.storeSignons", false);
+
+// HTTPS-Only, as in the browser. Web apps do not read firefox.cfg, and the
+// browser keeps this as a default rather than a policy so the captive portal
+// profile can turn it off.
+user_pref("dom.security.https_only_mode", true);
+user_pref("dom.security.https_only_mode_ever_enabled", true);

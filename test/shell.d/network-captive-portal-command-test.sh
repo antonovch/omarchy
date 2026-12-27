@@ -42,7 +42,17 @@ if [[ -n ${TEST_CURL_FAIL_ON:-} && "$* $data" == *"$TEST_CURL_FAIL_ON"* ]]; then
   exit 1
 fi
 exit "${TEST_CURL_STATUS:-0}"'
-stub omarchy-launch-webapp 'printf "webapp %s\n" "$*" >> "$TEST_WEBAPP_LOG"
+stub firefox 'prefs=missing
+prev=""
+for arg in "$@"; do
+  if [[ $prev == "--profile" && -f $arg/user.js ]] &&
+    grep -qF "user_pref(\"dom.security.https_only_mode\", false);" "$arg/user.js" &&
+    grep -qF "user_pref(\"network.proxy.type\", 0);" "$arg/user.js"; then
+    prefs=ok
+  fi
+  prev=$arg
+done
+printf "firefox remoting=%s prefs=%s %s\n" "${MOZ_APP_REMOTINGNAME:-}" "$prefs" "$*" >> "$TEST_WEBAPP_LOG"
 if [[ -n ${TEST_LATE_OPEN:-} ]]; then
   echo "late window opened" >> "$TEST_LOG"
   : > "$TEST_LATE_OPEN"
@@ -78,7 +88,7 @@ stub hyprctl 'if [[ $1 == "clients" ]]; then
     while [[ -e $TEST_CLOSE_HOLD ]]; do /usr/bin/sleep 0.02; done
   fi
   looks=$(( $(cat "$TEST_LOOKS" 2>/dev/null || echo 0) + 1 )); echo "$looks" > "$TEST_LOOKS"
-  if [[ -e $TEST_CLOSED ]] || (( looks < ${TEST_WINDOW_AFTER:-1} )); then echo "[]"; else echo "[{\"class\":\"chrome-ping.omacom.io__nm-check.txt-Default\",\"pid\":0}]"; fi
+  if [[ -e $TEST_CLOSED ]] || (( looks < ${TEST_WINDOW_AFTER:-1} )); then echo "[]"; else echo "[{\"class\":\"omarchy-captive-portal\",\"pid\":0}]"; fi
 else
   printf "hyprctl %s\n" "$*" >> "$TEST_LOG"
   touch "$TEST_CLOSED"
@@ -123,15 +133,14 @@ portal_opened() {
   done
   local line
   line=$(cat "$stage/webapp" 2>/dev/null)
-  [[ $line == *"webapp http://ping.omacom.io/nm-check.txt "* && \
-     $line == *"--user-data-dir=$stage/omarchy-captive-portal."* && \
-     $line == *"--no-proxy-server"* && \
-     $line == *"--disable-extensions"* && \
-     $line == *"--password-store=basic"* && \
-     $line == *"--disable-features=HttpsUpgrades,"* && \
-     $line != *"--incognito"* ]]
+  [[ $line == *"remoting=omarchy-captive-portal"* && \
+     $line == *"--new-instance --profile $stage/omarchy-captive-portal."* && \
+     $line == *"http://ping.omacom.io/nm-check.txt"* && \
+     $line == *"prefs=ok"* && \
+     $line != *"--user-data-dir="* && \
+     $line != *"--disable-features=HttpsUpgrades"* ]]
 }
-close='hyprctl dispatch hl.dsp.window.close({ window = "class:^chrome-ping[.]omacom[.]io__.*$" })'
+close='hyprctl dispatch hl.dsp.window.close({ window = "class:^omarchy-captive-portal$" })'
 
 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
 portal_opened || fail "opens an isolated portal window" "$(cat "$stage/webapp" 2>/dev/null)"

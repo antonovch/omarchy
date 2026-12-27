@@ -106,11 +106,11 @@ cleanup() {
 
   if [[ -n $portal_profile && -d $portal_profile ]]; then
     for (( i = 0; i < 20; i++ )); do
-      pgrep -f -- "--user-data-dir=$portal_profile" >/dev/null 2>&1 || break
+      portal_browser_running "$portal_profile" || break
       sleep 0.1
     done
     # Never delete a profile directory while a browser process still holds it open.
-    if ! pgrep -f -- "--user-data-dir=$portal_profile" >/dev/null 2>&1; then
+    if ! portal_browser_running "$portal_profile"; then
       rm -rf "$portal_profile"
     fi
   fi
@@ -124,7 +124,7 @@ cleanup() {
 cleanup_secondary() {
   flock 8 2>/dev/null || true
   if [[ -n $reopen_profile && -d $reopen_profile ]]; then
-    if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
+    if ! portal_browser_running "$reopen_profile"; then
       rm -rf "$reopen_profile"
     fi
   fi
@@ -143,31 +143,51 @@ cleanup_secondary() {
   flock -u 8 2>/dev/null || true
 }
 
-# The portal signs in inside an isolated floating web app window (see
-# default/hypr/apps/captive-portal.lua). An ephemeral profile keeps portal
-# cookies and HSTS out of the user's browser and bypasses proxies, extensions,
-# and Chromium HTTPS-First upgrades across every redirect hop. Omit --incognito:
-# Chrome enables HTTPS-First in incognito separately, and the profile directory
-# is deleted on exit.
+# The portal signs in inside an isolated floating window (see
+# default/hypr/apps/captive-portal.lua). An ephemeral Firefox profile keeps
+# portal cookies and HSTS out of the user's browser. Its user.js turns
+# HTTPS-Only off, because a captive portal's own page is plain HTTP and the
+# system default is HTTPS-Only. MOZ_APP_REMOTINGNAME is the Wayland app id, so
+# the window class stays omarchy-captive-portal whichever host the sign-in uses.
 launcher=0
+
+# pgrep -f matches a regular expression, and the profile path contains a dot.
+portal_browser_running() {
+  local pattern="-profile ${1//./\\.}"
+  pgrep -f -- "$pattern" >/dev/null 2>&1
+}
+
+write_portal_profile() {
+  local profile=$1
+  mkdir -p "$profile"
+  cat >"$profile/user.js" <<'EOF'
+user_pref("dom.security.https_only_mode", false);
+user_pref("dom.security.https_only_mode_ever_enabled", false);
+user_pref("dom.security.https_first", false);
+user_pref("dom.security.https_first_pbm", false);
+user_pref("network.proxy.type", 0);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.page", 0);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("signon.rememberSignons", false);
+user_pref("extensions.autoDisableScopes", 15);
+user_pref("extensions.enabledScopes", 0);
+EOF
+}
 
 open_portal_window() {
   local profile=$1
-  omarchy-launch-webapp "$url" \
-    "--user-data-dir=$profile" \
-    --no-proxy-server \
-    --disable-extensions \
-    --no-first-run \
-    --no-default-browser-check \
-    --password-store=basic \
-    --disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstModeV2,HttpsFirstModeV2ForEngagedSites,HttpsFirstModeV2ForTypicallySecureUsers \
+  write_portal_profile "$profile"
+  # --new-instance stays in the foreground for the life of this profile, so
+  # $launcher is the browser process rather than a handoff that returns at once.
+  MOZ_APP_REMOTINGNAME=omarchy-captive-portal \
+    firefox --new-instance --profile "$profile" "$url" \
     7>&- 8>&- 9>&- >/dev/null 2>&1 &
   launcher=$!
 }
 
-# Because --user-data-dir bypasses omarchy-cmd-browser-handoff, $launcher runs
-# for the lifetime of the isolated browser process. Track whether it is still
-# alive (0), exited cleanly because the user closed it (1), or failed (2).
+# $launcher runs for the lifetime of the isolated browser process. Track whether
+# it is still alive (0), exited cleanly because the user closed it (1), or failed (2).
 portal_window_state() {
   if (( launcher )) && ! kill -0 "$launcher" 2>/dev/null; then
     local status=0
@@ -198,10 +218,8 @@ secondary_windows_active() {
 }
 
 close_portal_window() {
-  local host=${url#*://}
-  host=${host%%/*}
-  # [.] rather than \. so the pattern survives both jq and the Lua string.
-  local class="^chrome-${host//./[.]}__.*$"
+  # The same string MOZ_APP_REMOTINGNAME gives Firefox as its Wayland app id.
+  local class="^omarchy-captive-portal$"
   local seen=0
   local pids=()
   local entry win_pid pid

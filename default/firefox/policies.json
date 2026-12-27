@@ -8,7 +8,6 @@
     "NetworkPrediction": false,
     "SearchSuggestEnabled": false,
     "PostQuantumKeyAgreementEnabled": true,
-    "HttpsOnlyMode": "enabled",
     "EnableTrackingProtection": {
       "Value": true,
       "Locked": false,
