@@ -129,6 +129,10 @@ Firefox and its web apps take their colors from the current theme's `colors.toml
 
 `omarchy reinstall pkgs` installs Omarchy's whole default list, these included.
 
+### Wired sharing
+
+Shared mode forwards the cable out the interface `ip route get 1.1.1.1` names. Split-tunnel Tailscale still leaves via the real uplink. A full tunnel or exit node would make that lookup `tailscale0` and put the cable onto the tailnet, so tunnel, Docker and libvirt interfaces are skipped and the forward rule stays closed.
+
 ### KeePass PIN
 
 `Super + Shift + /` opens keepmenu, which locks 15 minutes after its last use (`pw_cache_period_min` in `~/.config/keepmenu/config.ini`). To unlock it again with a PIN instead of the master password, add an entry titled `keepmenu PIN` to the vault, with the PIN as its password. Six digits or more.

@@ -115,8 +115,22 @@ require_root() {
 # instead of a name that can go stale. Empty when there is no route yet, e.g.
 # shared mode coming up before the machine itself has one.
 uplink_device() {
-  ip -4 route get 1.1.1.1 2>/dev/null |
-    awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }'
+  local dev
+  dev=$(ip -4 route get 1.1.1.1 2>/dev/null |
+    awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+
+  # A full tunnel or exit node makes this lookup the tunnel, and forwarding the
+  # cable onto it would put every device on the wire onto that network. Docker
+  # and libvirt bridges are the same kind of mistake. With no physical uplink
+  # the forward rule stays closed: NetworkManager's NAT still follows the
+  # default route, and ufw's deny keeps that from leaving the machine.
+  # Split-tunnel Tailscale leaves 1.1.1.1 on the real uplink, so it is unchanged.
+  case $dev in
+    "" | lo | tailscale* | tun* | tap* | wg* | zt* | docker* | br-* | virbr* | veth* | nm-shared*)
+      return 0
+      ;;
+  esac
+  printf '%s\n' "$dev"
 }
 
 # NetworkManager's shared connection already turns on per-interface IPv4
