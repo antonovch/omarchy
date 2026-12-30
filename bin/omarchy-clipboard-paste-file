@@ -29,5 +29,8 @@ if [[ $copy_only == "true" ]]; then
   exit
 fi
 
+# VS Code's terminal pastes the primary selection on Shift+Insert.
+wl-copy --primary --type "$mime" < "$path"
+
 sleep 0.15
 omarchy-hyprland-send-shortcut SHIFT Insert 2>/dev/null || true

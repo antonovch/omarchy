@@ -482,7 +482,11 @@ chmod +x "$TMPDIR/bin/timeout"
 cat >"$TMPDIR/bin/wl-copy" <<'SH'
 #!/bin/bash
 [[ -n ${WL_COPY_ARGS_OUT:-} ]] && printf '%s\n' "$*" >"$WL_COPY_ARGS_OUT"
-cat >"$WL_COPY_OUT"
+if [[ ${1:-} == "--primary" ]]; then
+  cat >"$WL_COPY_OUT.primary"
+else
+  cat >"$WL_COPY_OUT"
+fi
 SH
 
 cat >"$TMPDIR/bin/wl-paste" <<'SH'
@@ -773,6 +777,10 @@ pass "clipboard paste helper copies history entry text"
 [[ $(<"$TMPDIR/hyprctl") == "$shift_insert_through_hyprland" ]] || fail "clipboard paste helper pastes history entries with shift insert"
 pass "clipboard paste helper pastes history entries with shift insert"
 
+[[ $(<"$TMPDIR/copied.primary") == "$(<"$TMPDIR/copied")" ]] || fail "clipboard paste helper sets the primary selection when pasting"
+pass "clipboard paste helper sets the primary selection when pasting"
+rm -f "$TMPDIR/copied.primary"
+
 rm -f "$TMPDIR/hyprctl"
 WL_COPY_OUT="$TMPDIR/copied" HYPRCTL_OUT="$TMPDIR/hyprctl" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only --history-index 1
@@ -782,6 +790,9 @@ pass "clipboard paste helper copy-only copies history entry text"
 
 [[ ! -e "$TMPDIR/hyprctl" ]] || fail "clipboard paste helper copy-only skips typing"
 pass "clipboard paste helper copy-only skips typing"
+
+[[ ! -e "$TMPDIR/copied.primary" ]] || fail "clipboard paste helper copy-only leaves the primary selection alone"
+pass "clipboard paste helper copy-only leaves the primary selection alone"
 
 printf 'image-data' >"$TMPDIR/image.png"
 rm -f "$TMPDIR/hyprctl"

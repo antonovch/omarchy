@@ -50,6 +50,11 @@ copy_history_entry() {
     .[$index] | select(type == "object" and .type == "text" and (.text | type == "string")) | .text
   ' "$history_path" 2>/dev/null) || exit
   jq -rj '.' <<<"$entry_json" | wl-copy
+
+  # VS Code's terminal pastes the primary selection on Shift+Insert.
+  if [[ $copy_only != "true" ]]; then
+    jq -rj '.' <<<"$entry_json" | wl-copy --primary
+  fi
 }
 
 if [[ -n $history_index ]]; then
