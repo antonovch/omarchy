@@ -79,8 +79,19 @@ source $ZSH/oh-my-zsh.sh
 # All the default Omarchy aliases and functions
 # (don't mess with these directly, just overwrite them here!)
 # env-bootstrap reads /etc/omarchy.conf, so a dev link's checkout wins over the
-# packaged tree. Starship, started from default/zsh/rc, owns the prompt.
+# packaged tree.
 [[ -f /etc/omarchy.conf ]] && source /etc/omarchy.conf
 : "${OMARCHY_PATH:=/usr/share/omarchy}"
 [[ -r $OMARCHY_PATH/default/bash/env-bootstrap ]] && source "$OMARCHY_PATH/default/bash/env-bootstrap"
 source "$OMARCHY_PATH/default/zsh/rc"
+
+# The theme's prompt, set after default/zsh/rc so that it replaces Starship's.
+PROMPT="${purple}%n%{$reset_color%}@%F{red}%m%{$reset_color%} in ${limegreen}%~%{$reset_color%}\$(ruby_prompt_info)\$vcs_info_msg_0_${orange}
+λ%{$reset_color%} "
+
+# Show virtualenv name if active
+venv_prompt() {
+    [[ -n $VIRTUAL_ENV ]] && print -r -- "(%{$fg[green]%}${VIRTUAL_ENV:t}%{$reset_color%}) "
+}
+
+export PROMPT='$(venv_prompt)'"$PROMPT"
